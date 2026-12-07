@@ -10,10 +10,16 @@ Atwx\Checkout\Payment\GatewayRegistry:
     mock:
       class: Atwx\Checkout\Payment\Mock\MockGateway
       result: 'paid'
+    invoice:
+      class: Atwx\Checkout\Payment\Invoice\InvoiceGateway
 
 Atwx\Checkout\Service\OrderService:
   order_number_format: 'ORD-{year}-{seq:05}'
   currency: 'EUR'
+
+Atwx\Checkout\Model\Order:
+  extensions:
+    - Atwx\Checkout\Extension\OrderMailExtension
 ---
 Name: checkout-cms
 Only:

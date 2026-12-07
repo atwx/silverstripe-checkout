@@ -11,7 +11,9 @@ use SilverStripe\View\TemplateGlobalProvider;
  * Context-free values for templates:
  *   $CheckoutCartEndpoint   base URL of the cart endpoints (for the drawer script)
  *   $CheckoutCartPageLink   link to the cart page (CartPage or /checkout/cart)
- *   $CheckoutLink           link to the next step after the cart, or null
+ *   $CheckoutLink           link to the checkout (next step after the cart), or null
+ *   $CheckoutTermsLink      terms and conditions page, or null
+ *   $CheckoutWithdrawalLink cancellation policy page, or null
  *   $CheckoutCartCookie     name of the cookie holding the item count
  *   $CheckoutMaxQuantity    upper bound for quantity fields
  */
@@ -23,6 +25,8 @@ class CheckoutTemplateGlobals implements TemplateGlobalProvider
             'CheckoutCartEndpoint' => 'cartEndpoint',
             'CheckoutCartPageLink' => 'cartPageLink',
             'CheckoutLink' => 'checkoutLink',
+            'CheckoutTermsLink' => 'termsLink',
+            'CheckoutWithdrawalLink' => 'withdrawalLink',
             'CheckoutCartCookie' => 'cartCookie',
             'CheckoutMaxQuantity' => 'maxQuantity',
         ];
@@ -41,6 +45,16 @@ class CheckoutTemplateGlobals implements TemplateGlobalProvider
     public static function checkoutLink(): ?string
     {
         return CheckoutLinks::singleton()->checkoutLink();
+    }
+
+    public static function termsLink(): ?string
+    {
+        return CheckoutLinks::singleton()->termsLink();
+    }
+
+    public static function withdrawalLink(): ?string
+    {
+        return CheckoutLinks::singleton()->withdrawalLink();
     }
 
     public static function cartCookie(): string

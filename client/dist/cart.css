@@ -356,3 +356,232 @@ html.checkout-cart-open {
 .checkout-page .checkout-line__image {
     width: 90px;
 }
+
+/* Checkout page */
+.checkout-grid {
+    display: grid;
+    gap: 2.5rem;
+}
+
+@media (min-width: 800px) {
+    .checkout-grid {
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+        align-items: start;
+    }
+
+    .checkout-grid__aside {
+        position: sticky;
+        top: 1rem;
+    }
+}
+
+.checkout-grid__aside {
+    padding: 1.25rem;
+    border: 1px solid var(--checkout-border);
+    border-radius: var(--checkout-radius);
+}
+
+.checkout-grid__heading,
+.checkout-form h2 {
+    margin: 1.75rem 0 .75rem;
+    font-size: 1.15em;
+}
+
+.checkout-grid__heading {
+    margin-top: 0;
+}
+
+.checkout-form fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.checkout-form fieldset > h2:first-child {
+    margin-top: 0;
+}
+
+.checkout-form .field {
+    margin: 0 0 .9rem;
+}
+
+.checkout-form .field > label.left,
+.checkout-form .field > label:not(.right) {
+    display: block;
+    margin-bottom: .25rem;
+    font-weight: 700;
+    font-size: .9em;
+}
+
+.checkout-form input[type="text"],
+.checkout-form input[type="email"],
+.checkout-form select,
+.checkout-form textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: .5em .6em;
+    border: 1px solid var(--checkout-border);
+    border-radius: var(--checkout-radius);
+    font: inherit;
+}
+
+.checkout-form input:focus-visible,
+.checkout-form select:focus-visible,
+.checkout-form textarea:focus-visible {
+    outline: 2px solid var(--checkout-accent);
+    outline-offset: 1px;
+}
+
+.checkout-form .checkbox,
+.checkout-form .optionset li {
+    display: flex;
+    align-items: flex-start;
+    gap: .5rem;
+}
+
+.checkout-form .checkbox > label,
+.checkout-form .optionset label {
+    font-weight: normal;
+}
+
+.checkout-form .optionset ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.checkout-form .optionset li {
+    padding: .6rem .8rem;
+    border: 1px solid var(--checkout-border);
+    border-radius: var(--checkout-radius);
+    margin-bottom: .5rem;
+}
+
+.checkout-form .message,
+.checkout-form .form-message {
+    display: block;
+    margin-top: .25rem;
+    color: var(--checkout-danger);
+    font-size: .875em;
+}
+
+.checkout-form > .message:not(:empty),
+.checkout-form > .form-message:not(:empty) {
+    margin: 0 0 1rem;
+    padding: .6rem .8rem;
+    border-left: 4px solid var(--checkout-danger);
+    background: #fdf0ef;
+    color: inherit;
+}
+
+.checkout-form .btn-toolbar {
+    margin-top: 1.5rem;
+}
+
+.checkout-button--order {
+    width: 100%;
+    justify-content: center;
+    padding: .85em 1.1em;
+    font-size: 1.05em;
+}
+
+/* Shipping address only when "deliver elsewhere" is ticked (no script needed). */
+.checkout-form .checkout-shipping {
+    display: none;
+}
+
+.checkout-form:has(input[name="SeparateShipping"]:checked) .checkout-shipping {
+    display: block;
+}
+
+/* Order summary (checkout sidebar, thanks and cancelled pages) */
+.checkout-order-summary__lines {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.checkout-order-summary__line {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: .5rem;
+    padding: .5rem 0;
+    border-bottom: 1px solid var(--checkout-border);
+}
+
+.checkout-order-summary__qty {
+    color: var(--checkout-muted);
+    white-space: nowrap;
+}
+
+.checkout-order-summary__price {
+    white-space: nowrap;
+}
+
+.checkout-order-summary__total {
+    display: flex;
+    justify-content: space-between;
+    margin-top: .75rem;
+    font-weight: 700;
+}
+
+.checkout-order-summary__total strong {
+    color: var(--checkout-accent);
+}
+
+.checkout-order-summary__note {
+    margin: .25rem 0 1rem;
+    color: var(--checkout-muted);
+    font-size: .85em;
+}
+
+.checkout-facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: .25rem 1.5rem;
+    margin: 1.5rem 0;
+}
+
+.checkout-facts dt {
+    color: var(--checkout-muted);
+}
+
+.checkout-facts dd {
+    margin: 0;
+    font-weight: 700;
+}
+
+.checkout-addresses {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 1.5rem;
+    margin-top: 1.5rem;
+}
+
+.checkout-addresses h2 {
+    font-size: 1em;
+}
+
+.checkout-retry fieldset {
+    margin: 1rem 0;
+    border: 0;
+    padding: 0;
+}
+
+.checkout-retry__method {
+    display: block;
+    margin: .4rem 0;
+}
+
+.checkout-form label a {
+    color: inherit;
+    text-decoration: underline;
+}
+
+.checkout-form .field.checkbox {
+    flex-wrap: wrap;
+}
+
+.checkout-form .field.checkbox > .message {
+    flex-basis: 100%;
+}

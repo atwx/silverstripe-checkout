@@ -168,6 +168,58 @@ Template globals: `$CheckoutCartPageLink`, `$CheckoutLink`, `$CheckoutCartEndpoi
 `$CheckoutMaxQuantity`. Hooks: `updateCanAddToCart(&$can, $quantity, $cart)` on the purchasable (e.g. stock),
 `onCartCreated`, `onCartChanged`, `updateCartTotal(&$total)` and `onOrderPlaced` on the order.
 
+## Checkout
+
+A one-page checkout: contact, billing address, optional separate shipping address, payment
+method, note, terms checkbox and the "Zahlungspflichtig bestellen" button, with the order summary
+next to it. It is built like the cart page — a trait plus an optional page type:
+
+- `Atwx\Checkout\Control\CheckoutPageControllerTrait` adds `CheckoutForm`, `doPlaceOrder` and
+  the actions `thanks`, `cancelled` and `retry` (`<link>/thanks/<token>` etc.) to any controller.
+- **Without the CMS** the module serves it at `/checkout` (`CheckoutController`, one template
+  `Atwx/Checkout/Control/CheckoutController.ss` with `$Mode` = `index`/`thanks`/`cancelled`).
+- **With `silverstripe/cms`** there is the `Atwx\Checkout\Page\CheckoutPage` page type (created
+  on `dev/build` as `/kasse`, `create_default_page: false` to switch off) with an intro, a thanks
+  text (`ThanksContent`) and the pages for the terms and the withdrawal policy. `/checkout` then
+  redirects to it. Layouts: `Page/Layout/CheckoutPage(_thanks|_cancelled).ss`.
+
+The bodies are includes you can reuse or override: `CheckoutPageContent`, `OrderSummary`,
+`CheckoutThanksContent`, `CheckoutCancelledContent`.
+
+Placing an order (`CheckoutService::placeOrder()`) copies the addresses onto the order
+(`BillingAddress`, `ShippingAddress` — empty when it equals the billing address), assigns the
+order number, removes the cart from the session and starts the payment. The order is refused when
+the cart total changed after the form was shown. A gateway answering `accepted` (invoice)
+completes the order at once; a redirecting gateway (Mollie) completes it on return or webhook.
+If the payment fails, the cancelled page offers a new attempt with any offered payment method.
+
+```yaml
+Atwx\Checkout\Service\CheckoutService:
+  payment_methods: [invoice, mollie]   # offered in this order; empty = GatewayRegistry default
+Atwx\Checkout\Model\Address:
+  allowed_countries: [DE]              # one country hides the field
+  default_country: DE
+Atwx\Checkout\Service\CheckoutLinks:
+  terms_url: '/agb'                    # without a CheckoutPage
+  withdrawal_url: '/widerruf'
+```
+
+Hooks on the controller: `updateCheckoutForm($form)`, `updateCheckoutRequiredFields(&$fields)`.
+
+### Order mails
+
+When an order completes, `OrderMailer` sends a confirmation to the customer
+(`Atwx/Checkout/Email/OrderConfirmation.ss`) and a notification to the shop
+(`Atwx/Checkout/Email/OrderNotification.ss`, reply-to the customer). Mail errors are logged and
+never break the checkout.
+
+```yaml
+Atwx\Checkout\Service\OrderMailer:
+  from: 'shop@example.org'             # default: Email.admin_email
+  shop_email: 'bestellungen@example.org' # string or list; empty: no notification
+  send_customer_confirmation: true
+```
+
 ## Processing status
 
 Next to the lifecycle `Status` (driven by payments, read-only in the CMS) an order has a
@@ -190,12 +242,14 @@ Atwx\Checkout\Model\Order:
 | Route | Controller | Purpose |
 |-------|------------|---------|
 | `GET checkout/return/$Token` | `CheckoutController` | Customer returns from gateway; reconciles, then redirects (see below). |
-| `GET checkout/thanks/$Token` | `CheckoutController` | Bare success page (fallback), also shows "being confirmed". |
-| `GET checkout/cancelled/$Token` | `CheckoutController` | Bare cancellation page (fallback). |
+| `GET checkout` | `CheckoutController` | Checkout form (redirects to the `CheckoutPage` if there is one). |
+| `GET checkout/thanks/$Token` | `CheckoutController` | Thanks page, also shows "being confirmed". |
+| `GET checkout/cancelled/$Token` | `CheckoutController` | Payment not completed, with retry. |
+| `POST checkout/retry/$Token` | `CheckoutController` | Start a new payment (`PaymentMethod`, `SecurityID`). |
+| `POST checkout/webhook/$Gateway` | `WebhookController` | Server-to-server status callback; the authoritative signal. |
 
 Customer-facing routes use the order's random `AccessToken` (40 hex chars, generated on first
 write), never the sequential ID, so orders cannot be enumerated.
-| `POST checkout/webhook/$Gateway` | `WebhookController` | Server-to-server status callback; the authoritative signal. |
 
 ### Return handling (configurable)
 
@@ -208,9 +262,9 @@ After the customer returns, the module reconciles the latest payment and then re
 
 An open payment can be resumed via `Payment.CheckoutUrl` (stored by the Mollie gateway).
 
-Set `SuccessUrl` / `CancelUrl` on the order to send customers to your own themed pages.
-The `thanks` / `cancelled` templates are also overridable through the normal theme chain:
-`themes/<theme>/templates/Atwx/Checkout/Control/CheckoutController_thanks.ss`.
+The checkout sets `SuccessUrl` / `CancelUrl` to its own thanks/cancelled pages (on the
+`CheckoutPage` if there is one). For direct orders set them yourself to send customers to your
+own pages.
 
 ## Hooks
 
@@ -243,6 +297,9 @@ Atwx\Checkout\Payment\GatewayRegistry:
     mollie:
       class: Atwx\Checkout\Payment\Mollie\MollieGateway
       api_key: '`MOLLIE_API_KEY`'
+    invoice:
+      class: Atwx\Checkout\Payment\Invoice\InvoiceGateway
+      label: 'Kauf auf Rechnung'
     mock:
       class: Atwx\Checkout\Payment\Mock\MockGateway
       result: 'paid'        # 'paid' | 'failed' — for local dev / tests
@@ -250,8 +307,10 @@ Atwx\Checkout\Payment\GatewayRegistry:
 
 Set `MOLLIE_API_KEY` (test_… or live_…) in `.env`. The **Mollie gateway is the default but is
 not hard-wired**: it is just one `PaymentGateway` implementation. Swap the `default`, register
-additional gateways, or build your own implementation of the interface. The `MockGateway`
-ships for development and testing and skips any external call.
+additional gateways, or build your own implementation of the interface. The `InvoiceGateway`
+completes the order immediately and leaves the payment `pending` until the invoice is paid. The
+`MockGateway` ships for development and testing and skips any external call. The registry key
+must equal the gateway's code (`mollie`, `invoice`, `mock`).
 
 Order number format:
 
@@ -305,9 +364,10 @@ interface + registry, Mollie + Mock gateways, `OrderService` (direct orders, pla
 `PaymentService` (begin + idempotent reconcile), checkout return + webhook controllers, per-order
 return URLs, order/payment hooks, cart (order in status `cart`, session + member carts, merge on
 login), cart endpoints, `CartPage`, cart drawer / cart link / add-to-cart templates with script and
-styles, configurable processing status, cart pruning task, `CheckoutAdmin`, PHPUnit suite.
+styles, checkout (`CheckoutController` / `CheckoutPage`, addresses, terms, retry), invoice
+gateway, order mails, configurable processing status, cart pruning task, `CheckoutAdmin`,
+PHPUnit suite.
 
-**Not yet implemented:** checkout page (addresses, terms, order confirmation mails), invoice
-gateway, customer accounts, order adjustments (shipping by weight, discount codes, group
+**Not yet implemented:** customer accounts, order adjustments (shipping by weight, discount codes, group
 discounts), stock, refund flows from the CMS. A demo project lives in
 [atwx/silverstripe-checkout-demo](https://github.com/atwx/silverstripe-checkout-demo).

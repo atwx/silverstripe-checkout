@@ -2,9 +2,12 @@
 
 namespace Atwx\Checkout\Model;
 
+use Atwx\Checkout\Payment\GatewayRegistry;
 use Atwx\Checkout\Service\OrderService;
+use Throwable;
 use SilverStripe\Forms\DropdownField;
 use SilverStripe\Forms\FieldList;
+use SilverStripe\Forms\LiteralField;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\ORM\DB;
 use SilverStripe\ORM\FieldType\DBDatetime;
@@ -35,8 +38,14 @@ use SilverStripe\Security\Member;
  * @property float  $TotalAmount
  * @property string $Currency
  * @property string $AccessToken
+ * @property string $CustomerPhone
+ * @property string $CustomerNote
  * @property int    $MemberID
+ * @property int    $BillingAddressID
+ * @property int    $ShippingAddressID
  * @method Member Member()
+ * @method Address BillingAddress()
+ * @method Address ShippingAddress()
  * @method \SilverStripe\ORM\HasManyList<OrderItem> Items()
  * @method \SilverStripe\ORM\HasManyList<Payment> Payments()
  */
@@ -50,6 +59,8 @@ class Order extends DataObject
         'OrderNumber' => 'Varchar(32)',
         'CustomerEmail' => 'Varchar(255)',
         'CustomerName' => 'Varchar(255)',
+        'CustomerPhone' => 'Varchar(64)',
+        'CustomerNote' => 'Text',
         'Status' => "Enum('cart,pending,completed,cancelled,refunded','pending')",
         'ProcessingStatus' => 'Varchar(64)',
         'TotalAmount' => 'Currency',
@@ -73,6 +84,9 @@ class Order extends DataObject
 
     private static array $has_one = [
         'Member' => Member::class,
+        // Copies taken at checkout; ShippingAddress is empty when it equals the billing address.
+        'BillingAddress' => Address::class,
+        'ShippingAddress' => Address::class,
     ];
 
     private static array $has_many = [
@@ -82,6 +96,8 @@ class Order extends DataObject
 
     private static array $cascade_deletes = [
         'Items',
+        'BillingAddress',
+        'ShippingAddress',
     ];
 
     private static string $default_sort = 'Created DESC';
@@ -157,6 +173,11 @@ class Order extends DataObject
         $fields = parent::getCMSFields();
         // The lifecycle status is driven by payments; staff only change the processing status.
         $fields->makeFieldReadonly(['Status', 'OrderNumber', 'AccessToken', 'PlacedAt', 'CompletedAt', 'TotalAmount']);
+        $fields->removeByName(['BillingAddressID', 'ShippingAddressID', 'SuccessUrl', 'CancelUrl']);
+        $fields->addFieldToTab('Root.Main', LiteralField::create(
+            'Addresses',
+            $this->renderWith('Atwx/Checkout/Includes/OrderAddressesCMS')
+        ), 'Status');
         $fields->replaceField(
             'ProcessingStatus',
             DropdownField::create('ProcessingStatus', $this->fieldLabel('ProcessingStatus'), static::getProcessingStatuses())
@@ -210,6 +231,36 @@ class Order extends DataObject
     public function isCompleted(): bool
     {
         return $this->Status === 'completed';
+    }
+
+    /** Where the goods go: the shipping address, or the billing address if there is none. */
+    public function DeliveryAddress(): ?Address
+    {
+        $shipping = $this->ShippingAddress();
+        if ($shipping && $shipping->exists()) {
+            return $shipping;
+        }
+        $billing = $this->BillingAddress();
+        return $billing && $billing->exists() ? $billing : null;
+    }
+
+    public function HasSeparateShippingAddress(): bool
+    {
+        return (bool) $this->ShippingAddressID;
+    }
+
+    /** Label of the payment method of the most recent payment, e.g. "Kauf auf Rechnung". */
+    public function PaymentMethodLabel(): string
+    {
+        $payment = $this->Payments()->sort('Created DESC')->first();
+        if (!$payment || !$payment->GatewayCode) {
+            return '';
+        }
+        try {
+            return GatewayRegistry::get($payment->GatewayCode)->getLabel();
+        } catch (Throwable $e) {
+            return (string) $payment->GatewayCode;
+        }
     }
 
     /** Sum of item quantities (not the number of lines). */

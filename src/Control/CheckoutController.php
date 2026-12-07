@@ -5,32 +5,57 @@ namespace Atwx\Checkout\Control;
 use Atwx\Checkout\Model\Order;
 use Atwx\Checkout\Payment\GatewayRegistry;
 use Atwx\Checkout\Payment\PaymentStatus;
+use Atwx\Checkout\Service\CheckoutLinks;
 use Atwx\Checkout\Service\PaymentService;
 use SilverStripe\Control\Controller;
 use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\HTTPResponse;
+use SilverStripe\i18n\i18n;
 
 /**
- * Customer-facing checkout endpoints, keyed by the order's AccessToken
- * (never by the sequential ID, so orders cannot be enumerated):
+ * The checkout without the CMS, and the return from payment providers.
+ * Customer-facing order URLs use the order's AccessToken (never the
+ * sequential ID, so orders cannot be enumerated):
  *
- *   GET /checkout/return/$Token    return from the gateway; reconciles + routes
- *   GET /checkout/thanks/$Token    success page (also shown while payment is pending)
- *   GET /checkout/cancelled/$Token cancellation page
+ *   GET  /checkout                  checkout form (redirects to the CheckoutPage if the CMS has one)
+ *   GET  /checkout/return/$Token    return from the gateway; reconciles + routes
+ *   GET  /checkout/thanks/$Token    thanks page (also while a payment is being confirmed)
+ *   GET  /checkout/cancelled/$Token payment not completed, with retry
+ *   POST /checkout/retry/$Token     start a new payment for the order
+ *
+ * The pages render Atwx/Checkout/Control/CheckoutController.ss ($Mode is the
+ * action); override it in your theme to use your layout.
  */
 class CheckoutController extends Controller
 {
+    use CheckoutPageControllerTrait;
+
+    private static string $url_segment = 'checkout';
+
     private static array $allowed_actions = [
+        'index',
+        'CheckoutForm',
         'handleReturn',
         'thanks',
         'cancelled',
+        'retry',
     ];
 
     private static array $url_handlers = [
         'return/$Token!' => 'handleReturn',
         'thanks/$Token!' => 'thanks',
         'cancelled/$Token!' => 'cancelled',
+        'retry/$Token!' => 'retry',
     ];
+
+    public function index(HTTPRequest $request)
+    {
+        $page = CheckoutLinks::singleton()->checkoutPage();
+        if ($page) {
+            return $this->redirect($page->Link());
+        }
+        return $this->checkoutView('index', ['Title' => _t(self::class . '.Title', 'Kasse')]);
+    }
 
     /**
      * The customer has returned from the gateway. Reconcile the order's most
@@ -44,7 +69,7 @@ class CheckoutController extends Controller
      */
     public function handleReturn(HTTPRequest $request): HTTPResponse
     {
-        $order = $this->getOrder($request);
+        $order = $this->checkoutOrder($request);
         if (!$order) {
             return $this->httpError(404);
         }
@@ -66,38 +91,21 @@ class CheckoutController extends Controller
         return $this->redirect($order->CancelUrl ?: $this->Link('cancelled/' . $order->AccessToken));
     }
 
-    public function thanks(HTTPRequest $request): HTTPResponse
+    public function Link($action = null): string
     {
-        return $this->renderOrder($request, 'thanks');
+        return Controller::join_links('/', static::config()->get('url_segment'), $action);
     }
 
-    public function cancelled(HTTPRequest $request): HTTPResponse
+    /** For the html lang attribute of the standalone templates. */
+    public function Lang(): string
     {
-        return $this->renderOrder($request, 'cancelled');
+        return str_replace('_', '-', i18n::get_locale());
     }
 
-    public function Link($action = null)
+    protected function checkoutView(string $action, array $data)
     {
-        return Controller::join_links('checkout', $action);
-    }
-
-    private function renderOrder(HTTPRequest $request, string $template): HTTPResponse
-    {
-        $order = $this->getOrder($request);
-        if (!$order) {
-            return $this->httpError(404);
-        }
-        $html = $this->customise(['Order' => $order])
-            ->renderWith(['Atwx/Checkout/Control/CheckoutController_' . $template]);
-        return HTTPResponse::create($html);
-    }
-
-    private function getOrder(HTTPRequest $request): ?Order
-    {
-        $token = (string) $request->param('Token');
-        if (!preg_match('/^[a-f0-9]{32,64}$/', $token)) {
-            return null;
-        }
-        return Order::get()->filter('AccessToken', $token)->first();
+        $data['Mode'] = $action;
+        $html = $this->customise($data)->renderWith($this->getViewer($action));
+        return HTTPResponse::create($html)->addHeader('Cache-Control', 'no-store');
     }
 }

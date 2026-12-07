@@ -3,26 +3,37 @@
 namespace Atwx\Checkout\Service;
 
 use Atwx\Checkout\Control\CartController;
+use Atwx\Checkout\Control\CheckoutController;
 use Atwx\Checkout\Page\CartPage;
+use Atwx\Checkout\Page\CheckoutPage;
+use SilverStripe\Core\Config\Configurable;
 use SilverStripe\Core\Extensible;
 use SilverStripe\Core\Injector\Injectable;
 
 /**
- * Where the cart and the next step live. The single place that knows whether
- * the CMS (and with it the CartPage page type) is installed:
+ * Where things live. The single place that knows whether the CMS (and with it
+ * the CartPage / CheckoutPage page types) is installed:
  *
- * - cartLink(): the CartPage if the CMS is installed and one exists,
- *   otherwise the module's own cart page at /checkout/cart.
- * - checkoutLink(): the next step after the cart; null hides the button.
+ * - cartLink(): the CartPage, otherwise the module's cart page /checkout/cart
+ * - checkoutLink(): the CheckoutPage, otherwise the module's checkout /checkout
+ * - termsLink(), withdrawalLink(): legal pages linked from the checkout; the
+ *   CheckoutPage's page selections, otherwise terms_url / withdrawal_url
  *
- * Projects change either with an extension:
+ * Projects change any of them with an extension:
  *   public function updateCartLink(?string &$link): void
- *   public function updateCheckoutLink(?string &$link): void
+ *   public function updateCheckoutLink(?string &$link): void   (null hides "Zur Kasse")
+ *   public function updateTermsLink(?string &$link): void
+ *   public function updateWithdrawalLink(?string &$link): void
  */
 class CheckoutLinks
 {
     use Injectable;
+    use Configurable;
     use Extensible;
+
+    private static string $terms_url = '';
+
+    private static string $withdrawal_url = '';
 
     public function cartLink(): string
     {
@@ -33,20 +44,38 @@ class CheckoutLinks
 
     public function checkoutLink(): ?string
     {
-        $link = null;
+        $link = $this->checkoutPage()?->Link() ?: CheckoutController::singleton()->Link();
         $this->extend('updateCheckoutLink', $link);
         return $link;
     }
 
+    public function termsLink(): ?string
+    {
+        $page = $this->checkoutPage()?->TermsPage();
+        $link = $page && $page->exists() ? $page->Link() : (static::config()->get('terms_url') ?: null);
+        $this->extend('updateTermsLink', $link);
+        return $link;
+    }
+
+    public function withdrawalLink(): ?string
+    {
+        $page = $this->checkoutPage()?->WithdrawalPage();
+        $link = $page && $page->exists() ? $page->Link() : (static::config()->get('withdrawal_url') ?: null);
+        $this->extend('updateWithdrawalLink', $link);
+        return $link;
+    }
+
     /**
-     * The CartPage, or null without the CMS (the class is only declared when
-     * silverstripe/cms is installed, see CartPage.php).
+     * The CartPage, or null without the CMS (the page classes are only declared
+     * when silverstripe/cms is installed, see CartPage.php).
      */
     public function cartPage(): ?CartPage
     {
-        if (!class_exists(CartPage::class)) {
-            return null;
-        }
-        return CartPage::get()->first();
+        return class_exists(CartPage::class) ? CartPage::get()->first() : null;
+    }
+
+    public function checkoutPage(): ?CheckoutPage
+    {
+        return class_exists(CheckoutPage::class) ? CheckoutPage::get()->first() : null;
     }
 }
