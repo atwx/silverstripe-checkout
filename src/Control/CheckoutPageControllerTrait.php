@@ -9,6 +9,7 @@ use Atwx\Checkout\Model\Order;
 use Atwx\Checkout\Service\CartService;
 use Atwx\Checkout\Service\CheckoutLinks;
 use Atwx\Checkout\Service\CheckoutService;
+use Atwx\Checkout\Service\CustomerService;
 use InvalidArgumentException;
 use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\HTTPResponse;
@@ -16,6 +17,7 @@ use SilverStripe\Core\Validation\ValidationException;
 use SilverStripe\Core\Validation\ValidationResult;
 use SilverStripe\Forms\CheckboxField;
 use SilverStripe\Forms\CompositeField;
+use SilverStripe\Forms\ConfirmedPasswordField;
 use SilverStripe\Forms\EmailField;
 use SilverStripe\Forms\FieldList;
 use SilverStripe\Forms\Form;
@@ -42,6 +44,10 @@ use SilverStripe\Security\SecurityToken;
  * CheckoutForm, thanks, cancelled and retry, and its templates include
  * Atwx/Checkout/Includes/CheckoutPageContent (and ...ThanksContent,
  * ...CancelledContent for the other two actions).
+ *
+ * Guests can create a customer account with the order (CreateAccount and
+ * Password; CheckoutService.account_creation), and the privacy policy is
+ * confirmed with its own checkbox (CheckoutService.privacy_confirmation).
  *
  * Hooks on the controller: updateCheckoutForm($form), updateCheckoutRequiredFields(&$fields)
  */
@@ -79,6 +85,16 @@ trait CheckoutPageControllerTrait
             ]
         ));
 
+        if ($this->accountCreationOffered()) {
+            $fields->push(CheckboxField::create(
+                'CreateAccount',
+                _t(__TRAIT__ . '.CreateAccount', 'Kundenkonto anlegen (für schnellere Bestellungen und eine Übersicht Ihrer Bestellungen)')
+            ));
+            $fields->push(CompositeField::create(
+                ConfirmedPasswordField::create('Password', _t(__TRAIT__ . '.Password', 'Passwort'))->setCanBeEmpty(true)
+            )->setName('AccountFields')->addExtraClass('checkout-account-fields'));
+        }
+
         $fields->push(HeaderField::create('PaymentHeader', _t(__TRAIT__ . '.PaymentMethod', 'Zahlungsart'), 2));
         if (count($methods) > 1) {
             $fields->push(OptionsetField::create('PaymentMethod', '', $methods, array_key_first($methods)));
@@ -92,6 +108,13 @@ trait CheckoutPageControllerTrait
         $fields->push(CheckboxField::create('AcceptTerms', $this->termsLabel())->setCustomValidationMessage(
             _t(__TRAIT__ . '.AcceptTermsRequired', 'Bitte bestätigen Sie die AGB und die Widerrufsbelehrung.')
         ));
+        $required = array_merge(['Email', 'PaymentMethod', 'AcceptTerms'], AddressFields::required('Billing'));
+        if (CheckoutService::config()->get('privacy_confirmation')) {
+            $fields->push(CheckboxField::create('AcceptPrivacy', $this->privacyLabel())->setCustomValidationMessage(
+                _t(__TRAIT__ . '.AcceptPrivacyRequired', 'Bitte bestätigen Sie, dass Sie die Datenschutzerklärung gelesen haben.')
+            ));
+            $required[] = 'AcceptPrivacy';
+        }
         // The total the customer saw; the order is refused if it changed meanwhile.
         $fields->push(HiddenField::create('CartTotal', '', number_format((float) $cart->TotalAmount, 2, '.', '')));
 
@@ -100,11 +123,11 @@ trait CheckoutPageControllerTrait
                 ->addExtraClass('checkout-button checkout-button--order')
         );
 
-        $required = array_merge(['Email', 'PaymentMethod', 'AcceptTerms'], AddressFields::required('Billing'));
         $this->extend('updateCheckoutRequiredFields', $required);
 
         $form = Form::create($this, 'CheckoutForm', $fields, $actions, CheckoutValidator::create($required));
         $form->addExtraClass('checkout-form');
+        $this->forgetPassword($form);
         $this->extend('updateCheckoutForm', $form);
         return $form;
     }
@@ -126,6 +149,28 @@ trait CheckoutPageControllerTrait
         }
         if (!$result->isValid()) {
             throw new ValidationException($result);
+        }
+
+        if (!empty($data['CreateAccount']) && $this->accountCreationOffered()) {
+            $password = (string) ($data['Password']['_Password'] ?? '');
+            $member = CustomerService::singleton()->register([
+                'Email' => (string) ($data['Email'] ?? ''),
+                'FirstName' => (string) ($data['BillingFirstName'] ?? ''),
+                'Surname' => (string) ($data['BillingSurname'] ?? ''),
+                'Password' => $password,
+            ], $registerResult);
+            if (!$member) {
+                $fieldResult = ValidationResult::create();
+                foreach ($registerResult->getMessages() as $message) {
+                    $fieldResult->addFieldError($message['fieldName'] ?: 'Password', $message['message']);
+                }
+                $form->setSessionValidationResult($fieldResult);
+                $form->setSessionData(array_diff_key($form->getData(), ['Password' => true]));
+                return $this->redirectBack();
+            }
+            CustomerService::singleton()->logIn($member->Email, $password, false, $this->getRequest());
+            // The guest cart now belongs to the new customer.
+            $cart = CartService::singleton()->current() ?: $cart;
         }
 
         try {
@@ -241,6 +286,43 @@ trait CheckoutPageControllerTrait
         }
         $account = CheckoutLinks::singleton()->accountLink();
         return $account ? $account . '?BackURL=' . urlencode($this->Link()) : null;
+    }
+
+    /** Account creation is offered to guests if enabled and the account exists. */
+    protected function accountCreationOffered(): bool
+    {
+        return !Security::getCurrentUser()
+            && CheckoutService::config()->get('account_creation')
+            && CheckoutLinks::singleton()->accountLink() !== null;
+    }
+
+    /**
+     * A failed submission keeps the entries in the session to refill the
+     * form; drop the password from them.
+     */
+    protected function forgetPassword(Form $form): void
+    {
+        $data = $form->getSessionData();
+        if (is_array($data) && array_key_exists('Password', $data)) {
+            unset($data['Password']);
+            $form->setSessionData($data);
+        }
+    }
+
+    /** "I have read the privacy policy" label, linking the page if configured. */
+    protected function privacyLabel()
+    {
+        $link = CheckoutLinks::singleton()->privacyLink();
+        $text = _t(__TRAIT__ . '.Privacy', 'Datenschutzerklärung');
+        $a = $link
+            ? '<a href="' . htmlspecialchars($link, ENT_QUOTES) . '" target="_blank" rel="noopener">' . htmlspecialchars($text) . '</a>'
+            : htmlspecialchars($text);
+        $html = _t(
+            __TRAIT__ . '.AcceptPrivacy',
+            'Ich habe die {privacy} zur Kenntnis genommen.',
+            ['privacy' => $a]
+        );
+        return DBField::create_field('HTMLFragment', $html);
     }
 
     /** "I accept the terms" label, linking the legal pages that are configured. */

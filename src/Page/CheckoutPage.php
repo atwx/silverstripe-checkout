@@ -28,8 +28,10 @@ if (!class_exists(\SilverStripe\CMS\Model\SiteTree::class) || !class_exists(\Pag
  * @property string $ThanksContent
  * @property int $TermsPageID
  * @property int $WithdrawalPageID
+ * @property int $PrivacyPageID
  * @method SiteTree TermsPage()
  * @method SiteTree WithdrawalPage()
+ * @method SiteTree PrivacyPage()
  */
 class CheckoutPage extends Page
 {
@@ -53,6 +55,7 @@ class CheckoutPage extends Page
     private static array $has_one = [
         'TermsPage' => SiteTree::class,
         'WithdrawalPage' => SiteTree::class,
+        'PrivacyPage' => SiteTree::class,
     ];
 
     private static array $defaults = [
@@ -71,6 +74,7 @@ class CheckoutPage extends Page
             $fields->addFieldsToTab('Root.Main', [
                 TreeDropdownField::create('TermsPageID', _t(self::class . '.TermsPage', 'Seite mit den AGB'), SiteTree::class),
                 TreeDropdownField::create('WithdrawalPageID', _t(self::class . '.WithdrawalPage', 'Seite mit der Widerrufsbelehrung'), SiteTree::class),
+                TreeDropdownField::create('PrivacyPageID', _t(self::class . '.PrivacyPage', 'Seite mit der Datenschutzerklärung'), SiteTree::class),
             ], 'Content');
             $fields->addFieldToTab(
                 'Root.Thanks',

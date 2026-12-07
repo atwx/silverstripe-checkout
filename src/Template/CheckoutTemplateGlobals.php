@@ -14,6 +14,7 @@ use SilverStripe\View\TemplateGlobalProvider;
  *   $CheckoutLink           link to the checkout (next step after the cart), or null
  *   $CheckoutTermsLink      terms and conditions page, or null
  *   $CheckoutWithdrawalLink cancellation policy page, or null
+ *   $CheckoutPrivacyLink    privacy policy page, or null
  *   $CheckoutCartCookie     name of the cookie holding the item count
  *   $CheckoutMaxQuantity    upper bound for quantity fields
  */
@@ -27,6 +28,7 @@ class CheckoutTemplateGlobals implements TemplateGlobalProvider
             'CheckoutLink' => 'checkoutLink',
             'CheckoutTermsLink' => 'termsLink',
             'CheckoutWithdrawalLink' => 'withdrawalLink',
+            'CheckoutPrivacyLink' => 'privacyLink',
             'CheckoutCartCookie' => 'cartCookie',
             'CheckoutMaxQuantity' => 'maxQuantity',
             'CheckoutDiscountCodes' => 'discountCodes',
@@ -57,6 +59,11 @@ class CheckoutTemplateGlobals implements TemplateGlobalProvider
     public static function withdrawalLink(): ?string
     {
         return CheckoutLinks::singleton()->withdrawalLink();
+    }
+
+    public static function privacyLink(): ?string
+    {
+        return CheckoutLinks::singleton()->privacyLink();
     }
 
     public static function cartCookie(): string

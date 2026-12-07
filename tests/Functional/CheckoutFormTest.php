@@ -9,10 +9,13 @@ use Atwx\Checkout\Payment\GatewayRegistry;
 use Atwx\Checkout\Payment\Invoice\InvoiceGateway;
 use Atwx\Checkout\Payment\Mock\MockGateway;
 use Atwx\Checkout\Service\CheckoutService;
+use Atwx\Checkout\Service\CustomerService;
 use Atwx\Checkout\Service\OrderMailer;
 use Atwx\Checkout\Tests\Fixture\TestPurchasable;
 use SilverStripe\Core\Config\Config;
 use SilverStripe\Dev\FunctionalTest;
+use SilverStripe\Security\Member;
+use SilverStripe\Security\PasswordEncryptor;
 
 class CheckoutFormTest extends FunctionalTest
 {
@@ -37,6 +40,7 @@ class CheckoutFormTest extends FunctionalTest
         'BillingCity' => 'Marburg',
         'PaymentMethod' => 'invoice',
         'AcceptTerms' => '1',
+        'AcceptPrivacy' => '1',
     ];
 
     protected function setUp(): void
@@ -125,6 +129,82 @@ class CheckoutFormTest extends FunctionalTest
         $body = $this->get('checkout')->getBody();
         $this->assertStringContainsString('Bitte bestätigen Sie die AGB', $body);
         $this->assertMatchesRegularExpression('/Form_CheckoutForm_ShippingCity_Holder.*?class="message/s', $body);
+    }
+
+    public function testMissingPrivacyConfirmationIsRejected(): void
+    {
+        $this->fillCart();
+        $this->get('checkout');
+        $data = self::DATA;
+        unset($data['AcceptPrivacy']);
+        $this->submitForm('Form_CheckoutForm', 'action_doPlaceOrder', $data);
+
+        $this->assertNull($this->placedOrder());
+        $this->assertStringContainsString('Datenschutzerklärung gelesen', $this->get('checkout')->getBody());
+    }
+
+    public function testPrivacyConfirmationCanBeSwitchedOff(): void
+    {
+        Config::modify()->set(CheckoutService::class, 'privacy_confirmation', false);
+        $this->fillCart();
+        $this->assertStringNotContainsString('AcceptPrivacy', $this->get('checkout')->getBody());
+        $data = self::DATA;
+        unset($data['AcceptPrivacy']);
+        $this->submitForm('Form_CheckoutForm', 'action_doPlaceOrder', $data);
+        $this->assertNotNull($this->placedOrder());
+    }
+
+    public function testGuestCanCreateAccountWithOrder(): void
+    {
+        $this->fillCart();
+        $this->get('checkout');
+        $this->submitForm('Form_CheckoutForm', 'action_doPlaceOrder', self::DATA + [
+            'CreateAccount' => '1',
+            'Password[_Password]' => 'Archiv-2026!',
+            'Password[_ConfirmPassword]' => 'Archiv-2026!',
+        ]);
+
+        $order = $this->placedOrder();
+        $this->assertNotNull($order);
+        $member = Member::get()->filter('Email', 'kunde@example.org')->first();
+        $this->assertNotNull($member);
+        $this->assertSame('Erika', $member->FirstName);
+        $this->assertSame($member->ID, (int) $order->MemberID);
+        $this->assertTrue($member->inGroup(CustomerService::singleton()->customerGroup()));
+        $this->assertTrue(PasswordEncryptor::create_for_algorithm($member->PasswordEncryption)->check($member->Password, 'Archiv-2026!', $member->Salt, $member));
+        // Addresses of the first order are kept in the account.
+        $this->assertSame('Bismarckstr. 32', $member->BillingAddress()->Street);
+        // Logged in afterwards: the checkout offers no login any more.
+        $this->assertStringNotContainsString('CreateAccount', $this->get('checkout')->getBody());
+    }
+
+    public function testCreateAccountNeedsPasswordAndFreeEmail(): void
+    {
+        $this->fillCart();
+        $this->get('checkout');
+        $this->submitForm('Form_CheckoutForm', 'action_doPlaceOrder', self::DATA + ['CreateAccount' => '1']);
+        $this->assertNull($this->placedOrder());
+        $this->assertStringContainsString('Bitte wählen Sie ein Passwort', $this->get('checkout')->getBody());
+
+        Member::create(['Email' => 'kunde@example.org'])->write();
+        $this->submitForm('Form_CheckoutForm', 'action_doPlaceOrder', self::DATA + [
+            'CreateAccount' => '1',
+            'Password[_Password]' => 'Archiv-2026!',
+            'Password[_ConfirmPassword]' => 'Archiv-2026!',
+        ]);
+        $this->assertNull($this->placedOrder());
+        $body = $this->get('checkout')->getBody();
+        $this->assertStringContainsString('gibt es schon ein Kundenkonto', $body);
+        $this->assertStringNotContainsString('Archiv-2026!', $body);
+    }
+
+    public function testWithoutCreateAccountNoMemberIsCreated(): void
+    {
+        $this->fillCart();
+        $this->get('checkout');
+        $this->submitForm('Form_CheckoutForm', 'action_doPlaceOrder', self::DATA);
+        $this->assertNotNull($this->placedOrder());
+        $this->assertFalse(Member::get()->filter('Email', 'kunde@example.org')->exists());
     }
 
     public function testChangedCartTotalIsRejected(): void

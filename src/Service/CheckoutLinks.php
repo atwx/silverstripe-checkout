@@ -20,8 +20,9 @@ use SilverStripe\Core\Injector\Injectable;
  * - checkoutLink(): the CheckoutPage, otherwise the module's checkout /checkout
  * - accountLink(): the AccountPage, otherwise the module's account /checkout/account
  *   (null switches the customer account off)
- * - termsLink(), withdrawalLink(): legal pages linked from the checkout; the
- *   CheckoutPage's page selections, otherwise terms_url / withdrawal_url
+ * - termsLink(), withdrawalLink(), privacyLink(): legal pages linked from the
+ *   checkout; the CheckoutPage's page selections, otherwise terms_url /
+ *   withdrawal_url / privacy_url
  *
  * Projects change any of them with an extension:
  *   public function updateCartLink(?string &$link): void
@@ -29,6 +30,7 @@ use SilverStripe\Core\Injector\Injectable;
  *   public function updateAccountLink(?string &$link): void
  *   public function updateTermsLink(?string &$link): void
  *   public function updateWithdrawalLink(?string &$link): void
+ *   public function updatePrivacyLink(?string &$link): void
  */
 class CheckoutLinks
 {
@@ -39,6 +41,8 @@ class CheckoutLinks
     private static string $terms_url = '';
 
     private static string $withdrawal_url = '';
+
+    private static string $privacy_url = '';
 
     public function cartLink(): string
     {
@@ -74,6 +78,14 @@ class CheckoutLinks
         $page = $this->checkoutPage()?->WithdrawalPage();
         $link = $page && $page->exists() ? $page->Link() : (static::config()->get('withdrawal_url') ?: null);
         $this->extend('updateWithdrawalLink', $link);
+        return $link;
+    }
+
+    public function privacyLink(): ?string
+    {
+        $page = $this->checkoutPage()?->PrivacyPage();
+        $link = $page && $page->exists() ? $page->Link() : (static::config()->get('privacy_url') ?: null);
+        $this->extend('updatePrivacyLink', $link);
         return $link;
     }
 

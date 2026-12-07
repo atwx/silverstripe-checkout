@@ -27,6 +27,15 @@ class CheckoutService
      */
     private static array $payment_methods = [];
 
+    /** Show the required "I have read the privacy policy" checkbox. */
+    private static bool $privacy_confirmation = true;
+
+    /**
+     * Let guests create a customer account while ordering (needs the customer
+     * account, i.e. CheckoutLinks::accountLink() not null).
+     */
+    private static bool $account_creation = true;
+
     /**
      * @return array<string, string> code => label
      */

@@ -565,6 +565,15 @@ html.checkout-cart-open {
     display: block;
 }
 
+/* Password for the new customer account only when "create account" is ticked. */
+.checkout-form .checkout-account-fields {
+    display: none;
+}
+
+.checkout-form:has(input[name="CreateAccount"]:checked) .checkout-account-fields {
+    display: block;
+}
+
 /* Order summary (checkout sidebar, thanks and cancelled pages) */
 .checkout-order-summary__lines {
     margin: 0;
@@ -634,6 +643,11 @@ html.checkout-cart-open {
 
 .checkout-form .field.checkbox {
     flex-wrap: wrap;
+}
+
+.checkout-form .field.checkbox > label {
+    flex: 1 1 0;
+    min-width: 0;
 }
 
 .checkout-form .field.checkbox > .message {

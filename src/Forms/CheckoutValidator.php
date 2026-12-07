@@ -4,10 +4,12 @@ namespace Atwx\Checkout\Forms;
 
 use Atwx\Checkout\Model\Address;
 use SilverStripe\Forms\Validation\RequiredFieldsValidator;
+use SilverStripe\Security\Member;
 
 /**
  * Validator of the checkout form: the required fields, plus the shipping
- * address (required only when "deliver elsewhere" is ticked) and the allowed
+ * address (required only when "deliver elsewhere" is ticked), the password
+ * and a free e-mail address when an account is to be created, and the allowed
  * countries. Runs in one pass, so all errors show at once.
  */
 class CheckoutValidator extends RequiredFieldsValidator
@@ -28,6 +30,25 @@ class CheckoutValidator extends RequiredFieldsValidator
                     $this->validationError('Shipping' . $name, $message, 'required');
                     $valid = false;
                 }
+            }
+        }
+
+        if (!empty($data['CreateAccount']) && $this->form->Fields()->dataFieldByName('Password')) {
+            $password = $data['Password'] ?? '';
+            if (is_array($password)) {
+                $password = $password['_Password'] ?? '';
+            }
+            if ((string) $password === '') {
+                $this->validationError('Password', _t(self::class . '.PasswordRequired', 'Bitte wählen Sie ein Passwort für Ihr Kundenkonto.'), 'required');
+                $valid = false;
+            }
+            $email = trim((string) ($data['Email'] ?? ''));
+            if ($email !== '' && Member::get()->filter('Email', $email)->exists()) {
+                $this->validationError('Email', _t(
+                    self::class . '.EmailTaken',
+                    'Mit dieser E-Mail-Adresse gibt es schon ein Kundenkonto. Bitte melden Sie sich an oder bestellen Sie ohne Kundenkonto.'
+                ));
+                $valid = false;
             }
         }
 

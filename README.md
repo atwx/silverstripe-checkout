@@ -177,7 +177,8 @@ Template globals: `$CheckoutCartPageLink`, `$CheckoutLink`, `$CheckoutCartEndpoi
 ## Checkout
 
 A one-page checkout: contact, billing address, optional separate shipping address, payment
-method, note, terms checkbox and the "Zahlungspflichtig bestellen" button, with the order summary
+method, an optional new customer account, note, terms and privacy checkboxes and the
+"Zahlungspflichtig bestellen" button, with the order summary
 next to it. It is built like the cart page — a trait plus an optional page type:
 
 - `Atwx\Checkout\Control\CheckoutPageControllerTrait` adds `CheckoutForm`, `doPlaceOrder` and
@@ -186,7 +187,7 @@ next to it. It is built like the cart page — a trait plus an optional page typ
   `Atwx/Checkout/Control/CheckoutController.ss` with `$Mode` = `index`/`thanks`/`cancelled`).
 - **With `silverstripe/cms`** there is the `Atwx\Checkout\Page\CheckoutPage` page type (created
   on `dev/build` as `/kasse`, `create_default_page: false` to switch off) with an intro, a thanks
-  text (`ThanksContent`) and the pages for the terms and the withdrawal policy. `/checkout` then
+  text (`ThanksContent`) and the pages for the terms, the withdrawal policy and the privacy policy. `/checkout` then
   redirects to it. Layouts: `Page/Layout/CheckoutPage(_thanks|_cancelled).ss`.
 
 The bodies are includes you can reuse or override: `CheckoutPageContent`, `OrderSummary`,
@@ -202,13 +203,20 @@ If the payment fails, the cancelled page offers a new attempt with any offered p
 ```yaml
 Atwx\Checkout\Service\CheckoutService:
   payment_methods: [invoice, mollie]   # offered in this order; empty = GatewayRegistry default
+  privacy_confirmation: true           # required "Datenschutzerklärung zur Kenntnis genommen" box
+  account_creation: true               # guests may create a customer account with the order
 Atwx\Checkout\Model\Address:
   allowed_countries: [DE]              # one country hides the field
   default_country: DE
 Atwx\Checkout\Service\CheckoutLinks:
   terms_url: '/agb'                    # without a CheckoutPage
   withdrawal_url: '/widerruf'
+  privacy_url: '/datenschutz'
 ```
+
+With "Kundenkonto anlegen" ticked, a guest chooses a password; the account is created (name from
+the billing address, e-mail must not be in use yet), the customer is logged in and the order is
+placed for the account, whose addresses are taken from the order.
 
 Hooks on the controller: `updateCheckoutForm($form)`, `updateCheckoutRequiredFields(&$fields)`.
 
@@ -483,5 +491,5 @@ stock, former prices, customer accounts (`AccountController` / `AccountPage`), c
 processing status, cart pruning task, `CheckoutAdmin`,
 PHPUnit suite.
 
-**Not yet implemented:** refund flows from the CMS, creating an account during checkout. A demo project lives in
+**Not yet implemented:** refund flows from the CMS. A demo project lives in
 [atwx/silverstripe-checkout-demo](https://github.com/atwx/silverstripe-checkout-demo).
