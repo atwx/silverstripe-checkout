@@ -6,6 +6,7 @@ use Atwx\Checkout\Model\Order;
 use Psr\Log\LoggerInterface;
 use SilverStripe\Control\Email\Email;
 use SilverStripe\Core\Config\Configurable;
+use SilverStripe\Core\Extensible;
 use SilverStripe\Core\Injector\Injectable;
 use SilverStripe\Core\Injector\Injector;
 use SilverStripe\SiteConfig\SiteConfig;
@@ -21,12 +22,16 @@ use Throwable;
  *     shop_email: 'orders@example.com'  # string or list; empty: no notification
  *     send_customer_confirmation: true
  *
+ * Projects can take the addresses from elsewhere (e.g. the SiteConfig) with an
+ * extension: updateShopEmail(string|array &$to), updateFromAddress(string &$from).
+ *
  * Failures are logged, never thrown: a mail problem must not break the checkout.
  */
 class OrderMailer
 {
     use Injectable;
     use Configurable;
+    use Extensible;
 
     private static string $from = '';
 
@@ -46,6 +51,7 @@ class OrderMailer
     public function sendNotification(Order $order): bool
     {
         $to = static::config()->get('shop_email');
+        $this->extend('updateShopEmail', $to);
         if (!$to) {
             return false;
         }
@@ -68,7 +74,9 @@ class OrderMailer
                     'Order' => $order,
                     'SiteConfig' => class_exists(SiteConfig::class) ? SiteConfig::current_site_config() : null,
                 ]);
-            if ($from = static::config()->get('from')) {
+            $from = (string) static::config()->get('from');
+            $this->extend('updateFromAddress', $from);
+            if ($from) {
                 $email->setFrom($from);
             }
             if ($replyTo) {
