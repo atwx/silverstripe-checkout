@@ -17,6 +17,11 @@ Atwx\Checkout\Service\OrderService:
   order_number_format: 'ORD-{year}-{seq:05}'
   currency: 'EUR'
 
+Atwx\Checkout\Service\CartService:
+  adjustment_calculators:
+    discount: Atwx\Checkout\Adjustment\DiscountCalculator
+    shipping: Atwx\Checkout\Adjustment\WeightShippingCalculator
+
 Atwx\Checkout\Model\Order:
   extensions:
     - Atwx\Checkout\Extension\OrderMailExtension

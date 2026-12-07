@@ -58,6 +58,25 @@ class PurchasableExtension extends Extension
         return $can;
     }
 
+    /**
+     * Shipping weight in grams, for WeightShippingCalculator. Read from the
+     * field named by the purchasable's config checkout_weight_field (default
+     * 'Weight'; 0 if there is no such field), e.g.
+     *
+     *   App\Shop\Product:
+     *     checkout_weight_field: WeightGrams
+     *
+     * Change it with updatePurchasableWeight(int &$weight), e.g. 0 for downloads.
+     */
+    public function getPurchasableWeight(): int
+    {
+        $owner = $this->getOwner();
+        $field = $owner->config()->get('checkout_weight_field') ?: 'Weight';
+        $weight = $owner->hasField($field) ? (int) $owner->getField($field) : 0;
+        $owner->extend('updatePurchasableWeight', $weight);
+        return $weight;
+    }
+
     /** Title used for order line item snapshots. */
     public function getPurchasableTitle(): string
     {

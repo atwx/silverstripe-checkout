@@ -46,7 +46,9 @@ use SilverStripe\Security\Member;
  * @method Member Member()
  * @method Address BillingAddress()
  * @method Address ShippingAddress()
+ * @property string $DiscountCode
  * @method \SilverStripe\ORM\HasManyList<OrderItem> Items()
+ * @method \SilverStripe\ORM\HasManyList<OrderAdjustment> Adjustments()
  * @method \SilverStripe\ORM\HasManyList<Payment> Payments()
  */
 class Order extends DataObject
@@ -74,6 +76,8 @@ class Order extends DataObject
         // Unguessable key for customer-facing URLs (return, thanks, cancelled),
         // so orders cannot be enumerated via their sequential ID.
         'AccessToken' => 'Varchar(64)',
+        // Discount code entered in the cart, see DiscountCalculator.
+        'DiscountCode' => 'Varchar(64)',
     ];
 
     private static array $indexes = [
@@ -91,11 +95,13 @@ class Order extends DataObject
 
     private static array $has_many = [
         'Items' => OrderItem::class,
+        'Adjustments' => OrderAdjustment::class,
         'Payments' => Payment::class,
     ];
 
     private static array $cascade_deletes = [
         'Items',
+        'Adjustments',
         'BillingAddress',
         'ShippingAddress',
     ];
@@ -174,6 +180,11 @@ class Order extends DataObject
         // The lifecycle status is driven by payments; staff only change the processing status.
         $fields->makeFieldReadonly(['Status', 'OrderNumber', 'AccessToken', 'PlacedAt', 'CompletedAt', 'TotalAmount']);
         $fields->removeByName(['BillingAddressID', 'ShippingAddressID', 'SuccessUrl', 'CancelUrl']);
+        $fields->makeFieldReadonly(['DiscountCode']);
+        // Adjustments are computed; staff see them, but do not edit them.
+        if ($grid = $fields->dataFieldByName('Adjustments')) {
+            $grid->setConfig(\SilverStripe\Forms\GridField\GridFieldConfig_RecordViewer::create());
+        }
         $fields->addFieldToTab('Root.Main', LiteralField::create(
             'Addresses',
             $this->renderWith('Atwx/Checkout/Includes/OrderAddressesCMS')
@@ -277,6 +288,22 @@ class Order extends DataObject
             $total += $item->getSubtotal();
         }
         return $total;
+    }
+
+    /** Sum of the adjustments (shipping, discounts), signed. */
+    public function getAdjustmentsTotal(): float
+    {
+        return round((float) $this->Adjustments()->sum('Amount'), 2);
+    }
+
+    /** Total weight of the items in grams, from the purchasables (meaningful while a cart). */
+    public function getWeight(): int
+    {
+        $weight = 0;
+        foreach ($this->Items() as $item) {
+            $weight += $item->getWeight();
+        }
+        return $weight;
     }
 
     public function SubtotalFormatted(): string

@@ -220,6 +220,48 @@ Atwx\Checkout\Service\OrderMailer:
   send_customer_confirmation: true
 ```
 
+## Shipping and discounts
+
+The cart total is the items plus **adjustment lines** (`OrderAdjustment`: shipping, discounts),
+computed on every cart change by the configured calculators and frozen when the order is placed.
+They show in the cart, the checkout, the thanks page, the mails and the CMS.
+
+```yaml
+Atwx\Checkout\Service\CartService:
+  adjustment_calculators:             # run in this order; null switches one off
+    discount: Atwx\Checkout\Adjustment\DiscountCalculator
+    shipping: Atwx\Checkout\Adjustment\WeightShippingCalculator
+```
+
+Add your own by implementing `Atwx\Checkout\Adjustment\AdjustmentCalculator` (it gets the cart
+and the lines computed so far, and returns unsaved `OrderAdjustment`s).
+
+**Shipping by weight.** The rates are a table edited in the CMS (Bestellungen › Versandkosten):
+"up to N grams: price". The cart pays the cheapest step that covers its weight, heavier carts
+the highest step; carts without weight (downloads) and shops without rates get no shipping line.
+The weight comes from the purchasable:
+
+```yaml
+App\Shop\Product:
+  checkout_weight_field: WeightGrams   # default: Weight
+Atwx\Checkout\Adjustment\WeightShippingCalculator:
+  free_shipping_from: 0                # goods value after discounts; 0 = never free
+```
+
+or `updatePurchasableWeight(int &$weight)` on the purchasable.
+
+**Discounts** (Bestellungen › Rabatte) are percentages of the goods, optionally limited by
+"valid from/until":
+
+- with a **code**, entered by the customer in the cart or at the checkout (case-insensitive);
+  with groups selected, only members of those groups may use it;
+- without a code, a **customer group discount** applied automatically to signed-in members of the
+  selected groups (e.g. "Buchhandel 25 %").
+
+Of several applicable discounts only the highest applies; if an entered code is not better, the
+customer is told so. The code field only shows while active codes exist (`$CheckoutDiscountCodes`).
+Endpoints: `POST checkout/cart/discount` (`Code`), `POST checkout/cart/removediscount`.
+
 ## Processing status
 
 Next to the lifecycle `Status` (driven by payments, read-only in the CMS) an order has a
@@ -365,9 +407,9 @@ interface + registry, Mollie + Mock gateways, `OrderService` (direct orders, pla
 return URLs, order/payment hooks, cart (order in status `cart`, session + member carts, merge on
 login), cart endpoints, `CartPage`, cart drawer / cart link / add-to-cart templates with script and
 styles, checkout (`CheckoutController` / `CheckoutPage`, addresses, terms, retry), invoice
-gateway, order mails, configurable processing status, cart pruning task, `CheckoutAdmin`,
+gateway, order mails, shipping by weight, discount codes and customer group discounts,
+configurable processing status, cart pruning task, `CheckoutAdmin`,
 PHPUnit suite.
 
-**Not yet implemented:** customer accounts, order adjustments (shipping by weight, discount codes, group
-discounts), stock, refund flows from the CMS. A demo project lives in
+**Not yet implemented:** customer accounts, stock, refund flows from the CMS. A demo project lives in
 [atwx/silverstripe-checkout-demo](https://github.com/atwx/silverstripe-checkout-demo).

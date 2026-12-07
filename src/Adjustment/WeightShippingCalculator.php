@@ -1,0 +1,61 @@
+<?php
+
+namespace Atwx\Checkout\Adjustment;
+
+use Atwx\Checkout\Model\Order;
+use Atwx\Checkout\Model\OrderAdjustment;
+use Atwx\Checkout\Model\ShippingRate;
+use SilverStripe\Core\Config\Configurable;
+use SilverStripe\Core\Injector\Injectable;
+
+/**
+ * Shipping by weight, from the ShippingRate table (edited in the CMS): the
+ * cheapest step whose MaxWeight covers the cart's weight; heavier carts pay the
+ * highest step. No line for carts without weight (e.g. downloads only) or when
+ * no rates are set up.
+ *
+ *   Atwx\Checkout\Adjustment\WeightShippingCalculator:
+ *     free_shipping_from: 0   # goods value (after discounts) from which shipping is free; 0 = never
+ *
+ * Item weights come from the purchasables, see PurchasableExtension::getPurchasableWeight().
+ */
+class WeightShippingCalculator implements AdjustmentCalculator
+{
+    use Injectable;
+    use Configurable;
+
+    private static float $free_shipping_from = 0;
+
+    public function calculate(Order $cart, array $previous): array
+    {
+        $weight = $cart->getWeight();
+        if ($weight <= 0) {
+            return [];
+        }
+        $rate = ShippingRate::get()->filter('MaxWeight:GreaterThanOrEqual', $weight)->sort('MaxWeight ASC')->first()
+            ?: ShippingRate::get()->sort('MaxWeight DESC')->first();
+        if (!$rate) {
+            return [];
+        }
+
+        $price = (float) $rate->Price;
+        $freeFrom = (float) static::config()->get('free_shipping_from');
+        if ($freeFrom > 0) {
+            $goods = $cart->getSubtotal();
+            foreach ($previous as $adjustment) {
+                if ($adjustment->isDiscount()) {
+                    $goods += (float) $adjustment->Amount;
+                }
+            }
+            if ($goods >= $freeFrom) {
+                $price = 0.0;
+            }
+        }
+
+        return [OrderAdjustment::create([
+            'Type' => OrderAdjustment::TYPE_SHIPPING,
+            'Title' => _t(self::class . '.Title', 'Versandkosten'),
+            'Amount' => $price,
+        ])];
+    }
+}

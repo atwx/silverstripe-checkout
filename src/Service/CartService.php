@@ -2,8 +2,12 @@
 
 namespace Atwx\Checkout\Service;
 
+use Atwx\Checkout\Adjustment\AdjustmentCalculator;
+use Atwx\Checkout\Adjustment\DiscountCalculator;
 use Atwx\Checkout\Extension\PurchasableExtension;
+use Atwx\Checkout\Model\Discount;
 use Atwx\Checkout\Model\Order;
+use Atwx\Checkout\Model\OrderAdjustment;
 use Atwx\Checkout\Model\OrderItem;
 use InvalidArgumentException;
 use SilverStripe\Control\Controller;
@@ -11,6 +15,7 @@ use SilverStripe\Control\Cookie;
 use SilverStripe\Control\Session;
 use SilverStripe\Core\Config\Configurable;
 use SilverStripe\Core\Injector\Injectable;
+use SilverStripe\Core\Injector\Injector;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\Security\Member;
 use SilverStripe\Security\Security;
@@ -24,6 +29,15 @@ use SilverStripe\Security\Security;
  * Besides the session, a readable cookie (cookie_name) holds the item count.
  * Front-end scripts use it to skip the cart request for visitors without a
  * cart, so pages stay cacheable.
+ *
+ * The total is the items plus the adjustment lines (shipping, discounts) that
+ * the adjustment_calculators compute, in the configured order:
+ *
+ *   Atwx\Checkout\Service\CartService:
+ *     adjustment_calculators:
+ *       discount: Atwx\Checkout\Adjustment\DiscountCalculator
+ *       shipping: Atwx\Checkout\Adjustment\WeightShippingCalculator
+ *       shipping: null        # in a project: switch one off
  *
  * Hooks (on the cart Order): onCartCreated, onCartChanged, updateCartTotal(&$total)
  * Hooks (on the purchasable): updateCanAddToCart(&$can, $quantity, $cart)
@@ -39,6 +53,9 @@ class CartService
 
     /** Upper bound per line; apps can lower it per purchasable via updateCanAddToCart. */
     private static int $max_quantity = 99;
+
+    /** name => AdjustmentCalculator class (or Injector service); null switches one off. */
+    private static array $adjustment_calculators = [];
 
     private ?Session $session = null;
 
@@ -209,10 +226,102 @@ class CartService
             }
         }
 
-        $total = $cart->getSubtotal();
+        $this->syncAdjustments($cart, $this->computeAdjustments($cart));
+
+        $total = round($cart->getSubtotal() + $cart->getAdjustmentsTotal(), 2);
         $cart->extend('updateCartTotal', $total);
-        $cart->TotalAmount = $total;
+        $cart->TotalAmount = max(0, $total);
         $cart->write();
+    }
+
+    /**
+     * Apply a discount code to the cart. Returns a notice for the customer if
+     * the code is not better than the discount the cart already has, else null.
+     *
+     * @throws InvalidArgumentException for an unknown, expired or restricted code
+     */
+    public function applyDiscountCode(Order $cart, string $code): ?string
+    {
+        $code = trim($code);
+        $discount = Discount::findByCode($code);
+        $member = $cart->MemberID ? $cart->Member() : null;
+        if (!$discount || !$discount->appliesTo($member)) {
+            throw new InvalidArgumentException(_t(self::class . '.InvalidCode', 'Dieser Rabattcode ist nicht gültig.'));
+        }
+        $current = DiscountCalculator::bestDiscount($cart);
+        $cart->DiscountCode = $discount->Code;
+        $cart->write();
+        $this->changed($cart);
+        if ($current && (float) $current->Percent >= (float) $discount->Percent && $current->ID !== $discount->ID) {
+            return _t(
+                self::class . '.BetterDiscount',
+                'Ihr bestehender Rabatt ist höher; der Rabattcode wird nicht zusätzlich angerechnet.'
+            );
+        }
+        return null;
+    }
+
+    public function removeDiscountCode(Order $cart): void
+    {
+        if ($cart->DiscountCode) {
+            $cart->DiscountCode = null;
+            $cart->write();
+            $this->changed($cart);
+        }
+    }
+
+    /** Whether any discount codes are active, to show the code field at all. */
+    public function discountCodesAvailable(): bool
+    {
+        return Discount::get()->filter('Active', true)->exclude('Code', [null, ''])->exists();
+    }
+
+    /**
+     * @return OrderAdjustment[] unsaved
+     */
+    private function computeAdjustments(Order $cart): array
+    {
+        $adjustments = [];
+        if (!$cart->Items()->exists()) {
+            return $adjustments;
+        }
+        foreach ((array) static::config()->get('adjustment_calculators') as $service) {
+            if (!$service) {
+                continue;
+            }
+            $calculator = Injector::inst()->get($service);
+            if (!$calculator instanceof AdjustmentCalculator) {
+                throw new \LogicException($service . ' does not implement ' . AdjustmentCalculator::class);
+            }
+            foreach ($calculator->calculate($cart, $adjustments) as $adjustment) {
+                $adjustments[] = $adjustment;
+            }
+        }
+        return $adjustments;
+    }
+
+    /**
+     * Store the computed lines; untouched when nothing changed, so viewing the
+     * cart does not rewrite them on every request.
+     *
+     * @param OrderAdjustment[] $adjustments
+     */
+    private function syncAdjustments(Order $cart, array $adjustments): void
+    {
+        $existing = $cart->Adjustments()->toArray();
+        $old = array_map(fn (OrderAdjustment $a) => $a->signature(), $existing);
+        $new = array_map(fn (OrderAdjustment $a) => $a->signature(), $adjustments);
+        if ($old === $new) {
+            return;
+        }
+        foreach ($existing as $adjustment) {
+            $adjustment->delete();
+        }
+        foreach ($adjustments as $i => $adjustment) {
+            $adjustment->OrderID = $cart->ID;
+            $adjustment->Sort = $i + 1;
+            $adjustment->write();
+        }
     }
 
     /**
@@ -284,6 +393,9 @@ class CartService
                 $item->OrderID = $into->ID;
                 $item->write();
             }
+        }
+        if (!$into->DiscountCode && $from->DiscountCode) {
+            $into->DiscountCode = $from->DiscountCode;
         }
         $from->delete();
         $this->recalculate($into);

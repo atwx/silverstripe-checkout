@@ -18,6 +18,8 @@ class TestPurchasable extends DataObject implements TestOnly
 
     private static array $db = [
         'Title' => 'Varchar(255)',
+        // Grams; read by PurchasableExtension::getPurchasableWeight() (default field name).
+        'Weight' => 'Int',
     ];
 
     /** Visible to guests, like a product in a shop (the cart only adds what may be viewed). */

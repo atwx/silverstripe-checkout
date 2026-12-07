@@ -31,10 +31,8 @@
             </li>
         <% end_loop %>
     </ul>
-    <div class="checkout-summary">
-        <span><%t Atwx\Checkout.Subtotal 'Zwischensumme' %>:</span>
-        <strong>$Cart.TotalFormatted</strong>
-    </div>
+    <% include Atwx\Checkout\Includes\OrderTotals Order=$Cart %>
+    <% include Atwx\Checkout\Includes\DiscountCodeForm Cart=$Cart %>
     <div class="checkout-actions">
         <% if $CheckoutLink %>
             <a href="$CheckoutLink" class="checkout-button"><%t Atwx\Checkout.ToCheckout 'Zur Kasse gehen' %></a>

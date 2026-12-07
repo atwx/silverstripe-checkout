@@ -46,6 +46,8 @@ class CartController extends Controller
         'add',
         'update',
         'remove',
+        'discount',
+        'removediscount',
     ];
 
     /**
@@ -116,6 +118,35 @@ class CartController extends Controller
         return $this->respond($request, 200);
     }
 
+    /** POST Code: apply a discount code to the cart. */
+    public function discount(HTTPRequest $request): HTTPResponse
+    {
+        if ($error = $this->guard($request)) {
+            return $error;
+        }
+        $cart = CartService::singleton()->current();
+        if (!$cart) {
+            return $this->respond($request, 400, _t(self::class . '.NoCart', 'Ihr Warenkorb ist leer.'));
+        }
+        try {
+            $notice = CartService::singleton()->applyDiscountCode($cart, (string) $request->postVar('Code'));
+        } catch (InvalidArgumentException $e) {
+            return $this->respond($request, 400, $e->getMessage());
+        }
+        return $this->respond($request, 200, $notice);
+    }
+
+    public function removediscount(HTTPRequest $request): HTTPResponse
+    {
+        if ($error = $this->guard($request)) {
+            return $error;
+        }
+        if ($cart = CartService::singleton()->current()) {
+            CartService::singleton()->removeDiscountCode($cart);
+        }
+        return $this->respond($request, 200);
+    }
+
     public function Link($action = null): string
     {
         return Controller::join_links('/', static::config()->get('url_segment'), $action);
@@ -148,6 +179,11 @@ class CartController extends Controller
             'totalFormatted' => $cart?->TotalFormatted(),
             'items' => $items,
             'message' => $message,
+            'adjustments' => $cart ? array_map(fn ($a) => [
+                'type' => $a->Type,
+                'title' => $a->Title,
+                'amount' => (float) $a->Amount,
+            ], $cart->Adjustments()->toArray()) : [],
             'html' => (string) ArrayData::create([
                 'Cart' => $cart,
             ])->renderWith('Atwx/Checkout/Includes/CartContents'),
@@ -193,7 +229,7 @@ class CartController extends Controller
             $data['added'] = $added;
             return $this->jsonResponse($data, $status);
         }
-        if ($status >= 400) {
+        if ($message) {
             $request->getSession()->set(self::MESSAGE_SESSION_KEY, $message);
         }
         $cartLink = CheckoutLinks::singleton()->cartLink();

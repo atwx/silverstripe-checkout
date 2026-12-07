@@ -10,9 +10,5 @@
             </li>
         <% end_loop %>
     </ul>
-    <div class="checkout-order-summary__total">
-        <span><%t Atwx\Checkout.Total 'Gesamtsumme' %></span>
-        <strong>$Order.TotalFormatted</strong>
-    </div>
-    <p class="checkout-order-summary__note"><%t Atwx\Checkout.VatIncluded 'inkl. MwSt.' %></p>
+    <% include Atwx\Checkout\Includes\OrderTotals Order=$Order %>
 </div>

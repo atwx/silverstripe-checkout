@@ -133,4 +133,29 @@ class CartControllerTest extends FunctionalTest
         ]);
         $this->assertStringNotContainsString('evil.example.com', (string) $response->getHeader('Location'));
     }
+
+    public function testDiscountCodeEndpoints(): void
+    {
+        \Atwx\Checkout\Model\Discount::create(['Title' => 'Kurs', 'Code' => 'KURS', 'Percent' => 10])->write();
+        $p = $this->purchasable(50);
+
+        $this->assertSame(405, $this->get('checkout/cart/discount')->getStatusCode());
+        $noCart = $this->post('checkout/cart/discount', ['Code' => 'KURS'], self::JSON);
+        $this->assertSame(400, $noCart->getStatusCode());
+
+        $this->addPost(TestPurchasable::class, $p->ID);
+        $wrong = $this->post('checkout/cart/discount', ['Code' => 'NOPE'], self::JSON);
+        $this->assertSame(400, $wrong->getStatusCode());
+        $this->assertSame('Dieser Rabattcode ist nicht gültig.', json_decode($wrong->getBody(), true)['message']);
+
+        $data = json_decode($this->post('checkout/cart/discount', ['Code' => 'KURS'], self::JSON)->getBody(), true);
+        $this->assertSame(45.0, (float) $data['total']);
+        $this->assertSame('discount', $data['adjustments'][0]['type']);
+        $this->assertStringContainsString('KURS', $data['html']);
+        $this->assertStringContainsString('removediscount', $data['html']);
+
+        $data = json_decode($this->post('checkout/cart/removediscount', [], self::JSON)->getBody(), true);
+        $this->assertSame(50.0, (float) $data['total']);
+        $this->assertSame([], $data['adjustments']);
+    }
 }

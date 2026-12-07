@@ -12,6 +12,7 @@
             <aside class="checkout-grid__aside">
                 <h2 class="checkout-grid__heading"><%t Atwx\Checkout.YourOrder 'Ihre Bestellung' %></h2>
                 <% include Atwx\Checkout\Includes\OrderSummary Order=$Cart %>
+                <% include Atwx\Checkout\Includes\DiscountCodeForm Cart=$Cart, Plain=1 %>
                 <p><a href="$CheckoutCartPageLink" class="checkout-link-button"><%t Atwx\Checkout.EditCart 'Warenkorb bearbeiten' %></a></p>
             </aside>
         </div>

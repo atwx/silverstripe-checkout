@@ -312,15 +312,85 @@ html.checkout-cart-open {
     display: none;
 }
 
-.checkout-summary {
-    display: flex;
-    gap: 2rem;
+.checkout-totals {
     margin: 1.5rem 0;
+}
+
+.checkout-totals__row {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: .15rem 0;
+}
+
+.checkout-totals dt,
+.checkout-totals dd {
+    margin: 0;
+}
+
+.checkout-totals dd {
+    white-space: nowrap;
+}
+
+.checkout-totals__row--discount dd {
+    color: var(--checkout-accent);
+}
+
+.checkout-totals__row--total {
+    margin-top: .35rem;
+    padding-top: .5rem;
+    border-top: 1px solid var(--checkout-border);
     font-weight: 700;
 }
 
-.checkout-summary strong {
+.checkout-totals__row--total dd {
     color: var(--checkout-accent);
+}
+
+.checkout-totals small {
+    color: var(--checkout-muted);
+    font-size: .8em;
+    font-weight: normal;
+}
+
+/* Discount code */
+.checkout-discount {
+    margin: 0 0 1.5rem;
+}
+
+.checkout-discount__label {
+    display: block;
+    margin-bottom: .25rem;
+    font-size: .875em;
+    font-weight: 700;
+}
+
+.checkout-discount__row {
+    display: flex;
+    gap: .5rem;
+}
+
+.checkout-discount__row input {
+    flex: 1;
+    min-width: 0;
+    padding: .45em .6em;
+    border: 1px solid var(--checkout-border);
+    border-radius: var(--checkout-radius);
+    font: inherit;
+}
+
+.checkout-discount--applied {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    font-size: .9em;
+}
+
+.checkout-button--secondary {
+    background: var(--checkout-surface);
+    color: var(--checkout-accent);
+    box-shadow: inset 0 0 0 1px var(--checkout-accent);
 }
 
 .checkout-actions {
@@ -516,23 +586,6 @@ html.checkout-cart-open {
 
 .checkout-order-summary__price {
     white-space: nowrap;
-}
-
-.checkout-order-summary__total {
-    display: flex;
-    justify-content: space-between;
-    margin-top: .75rem;
-    font-weight: 700;
-}
-
-.checkout-order-summary__total strong {
-    color: var(--checkout-accent);
-}
-
-.checkout-order-summary__note {
-    margin: .25rem 0 1rem;
-    color: var(--checkout-muted);
-    font-size: .85em;
 }
 
 .checkout-facts {

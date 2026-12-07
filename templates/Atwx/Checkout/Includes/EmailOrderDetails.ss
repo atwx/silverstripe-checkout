@@ -16,6 +16,20 @@
             <td style="padding:8px 0 8px 8px;border-bottom:1px solid #ddd;vertical-align:top;text-align:right;white-space:nowrap;">$SubtotalFormatted</td>
         </tr>
     <% end_loop %>
+    <% if $Order.Adjustments.Count %>
+        <tr>
+            <td></td>
+            <td style="padding:8px 8px 2px;"><%t Atwx\Checkout.Subtotal 'Zwischensumme' %></td>
+            <td style="padding:8px 0 2px 8px;text-align:right;white-space:nowrap;">$Order.SubtotalFormatted</td>
+        </tr>
+        <% loop $Order.Adjustments %>
+            <tr>
+                <td></td>
+                <td style="padding:2px 8px;">$Title</td>
+                <td style="padding:2px 0 2px 8px;text-align:right;white-space:nowrap;">$AmountFormatted</td>
+            </tr>
+        <% end_loop %>
+    <% end_if %>
     <tr>
         <td></td>
         <td style="padding:12px 8px;font-weight:bold;"><%t Atwx\Checkout.Total 'Gesamtsumme' %> <span style="font-weight:normal;color:#666;font-size:13px;"><%t Atwx\Checkout.VatIncluded 'inkl. MwSt.' %></span></td>

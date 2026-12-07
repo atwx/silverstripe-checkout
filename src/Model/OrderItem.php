@@ -82,6 +82,16 @@ class OrderItem extends DataObject
         return $purchasable && $purchasable->hasMethod('Link') ? $purchasable->Link() : null;
     }
 
+    /** Weight of the line in grams (purchasable weight × quantity). */
+    public function getWeight(): int
+    {
+        $purchasable = $this->getLivePurchasable();
+        if (!$purchasable || !$purchasable->hasMethod('getPurchasableWeight')) {
+            return 0;
+        }
+        return max(0, (int) $purchasable->getPurchasableWeight()) * (int) $this->Quantity;
+    }
+
     /** Image of the purchasable for cart listings, see PurchasableExtension::CartImage(). */
     public function CartImage()
     {
