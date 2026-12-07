@@ -2,8 +2,10 @@
 
 namespace Atwx\Checkout\Service;
 
+use Atwx\Checkout\Control\AccountController;
 use Atwx\Checkout\Control\CartController;
 use Atwx\Checkout\Control\CheckoutController;
+use Atwx\Checkout\Page\AccountPage;
 use Atwx\Checkout\Page\CartPage;
 use Atwx\Checkout\Page\CheckoutPage;
 use SilverStripe\Core\Config\Configurable;
@@ -16,12 +18,15 @@ use SilverStripe\Core\Injector\Injectable;
  *
  * - cartLink(): the CartPage, otherwise the module's cart page /checkout/cart
  * - checkoutLink(): the CheckoutPage, otherwise the module's checkout /checkout
+ * - accountLink(): the AccountPage, otherwise the module's account /checkout/account
+ *   (null switches the customer account off)
  * - termsLink(), withdrawalLink(): legal pages linked from the checkout; the
  *   CheckoutPage's page selections, otherwise terms_url / withdrawal_url
  *
  * Projects change any of them with an extension:
  *   public function updateCartLink(?string &$link): void
  *   public function updateCheckoutLink(?string &$link): void   (null hides "Zur Kasse")
+ *   public function updateAccountLink(?string &$link): void
  *   public function updateTermsLink(?string &$link): void
  *   public function updateWithdrawalLink(?string &$link): void
  */
@@ -49,6 +54,13 @@ class CheckoutLinks
         return $link;
     }
 
+    public function accountLink(): ?string
+    {
+        $link = $this->accountPage()?->Link() ?: AccountController::singleton()->Link();
+        $this->extend('updateAccountLink', $link);
+        return $link;
+    }
+
     public function termsLink(): ?string
     {
         $page = $this->checkoutPage()?->TermsPage();
@@ -72,6 +84,11 @@ class CheckoutLinks
     public function cartPage(): ?CartPage
     {
         return class_exists(CartPage::class) ? CartPage::get()->first() : null;
+    }
+
+    public function accountPage(): ?AccountPage
+    {
+        return class_exists(AccountPage::class) ? AccountPage::get()->first() : null;
     }
 
     public function checkoutPage(): ?CheckoutPage

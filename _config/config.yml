@@ -26,6 +26,11 @@ Atwx\Checkout\Model\Order:
   extensions:
     - Atwx\Checkout\Extension\OrderMailExtension
     - Atwx\Checkout\Extension\StockOrderExtension
+    - Atwx\Checkout\Extension\CustomerOrderExtension
+
+SilverStripe\Security\Member:
+  extensions:
+    - Atwx\Checkout\Extension\CustomerExtension
 ---
 Name: checkout-cms
 Only:

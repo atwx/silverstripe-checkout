@@ -301,6 +301,36 @@ Other limits per purchasable: `updateMaxQuantity(int &$max)`. The placement can 
 order extension through `onBeforeOrderPlaced()` (throw `InvalidArgumentException` with a message
 for the customer).
 
+## Customer accounts
+
+Shop customers are ordinary `Member`s in the group `shop-customers` ("Shop-Kunden"), kept apart
+from CMS editors: they get no CMS access, and `CheckoutAdmin` lists them under "Kunden".
+`CustomerExtension` (applied to `Member`) adds a billing and a shipping address and
+`ShopOrders()`.
+
+The account lives at `/checkout/account` (`AccountController`) or on an `AccountPage`
+(default page `/kundenkonto`, the controller redirects there); both use
+`AccountPageControllerTrait`:
+
+| Action | Purpose |
+|--------|---------|
+| `index` | login form for guests (`?BackURL=` must be a local URL), overview for customers |
+| `register` | registration (name, e-mail, password with confirmation; the configured password validator applies) |
+| `orders`, `order/$ID` | the customer's placed orders and one order's details |
+| `addresses` | billing and shipping address, used to prefill the checkout |
+| `profile` | name and e-mail; changing the e-mail requires the current password |
+| `logout` | POST with `SecurityID` |
+
+Password reset uses Silverstripe's own `Security/lostpassword`. Guest checkout stays possible;
+the checkout shows a login hint and prefills the addresses of a logged-in customer. After a
+customer's first order the order's addresses are copied to the account if it has none yet
+(`CustomerOrderExtension`). The cart of a guest is merged into the member's cart on login.
+
+Templates: `Includes/AccountContent` (switches on `$Mode`), `AccountNav`, `AccountOrderList`,
+`AccountLink` (the "Anmelden" / "Mein Konto" link, also available as `$AccountLink` on
+controllers and `$CheckoutAccountLink` as a template global). Registration, login and logout
+are also available programmatically via `CustomerService` (`register()`, `logIn()`, `logOut()`).
+
 ## Processing status
 
 Next to the lifecycle `Status` (driven by payments, read-only in the CMS) an order has a
@@ -327,6 +357,7 @@ Atwx\Checkout\Model\Order:
 | `GET checkout/thanks/$Token` | `CheckoutController` | Thanks page, also shows "being confirmed". |
 | `GET checkout/cancelled/$Token` | `CheckoutController` | Payment not completed, with retry. |
 | `POST checkout/retry/$Token` | `CheckoutController` | Start a new payment (`PaymentMethod`, `SecurityID`). |
+| `checkout/account/$Action/$ID` | `AccountController` | Customer account (see above). |
 | `POST checkout/webhook/$Gateway` | `WebhookController` | Server-to-server status callback; the authoritative signal. |
 
 Customer-facing routes use the order's random `AccessToken` (40 hex chars, generated on first
@@ -418,7 +449,8 @@ use it.
 
 ## CMS
 
-`Atwx\Checkout\Admin\CheckoutAdmin` adds a "Bestellungen" section listing orders and payments.
+`Atwx\Checkout\Admin\CheckoutAdmin` adds a "Bestellungen" section with shop customers, orders,
+payments, shipping rates and discounts.
 
 ## Running the tests
 
@@ -447,8 +479,9 @@ return URLs, order/payment hooks, cart (order in status `cart`, session + member
 login), cart endpoints, `CartPage`, cart drawer / cart link / add-to-cart templates with script and
 styles, checkout (`CheckoutController` / `CheckoutPage`, addresses, terms, retry), invoice
 gateway, order mails, shipping by weight, discount codes and customer group discounts,
-stock, former prices, configurable processing status, cart pruning task, `CheckoutAdmin`,
+stock, former prices, customer accounts (`AccountController` / `AccountPage`), configurable
+processing status, cart pruning task, `CheckoutAdmin`,
 PHPUnit suite.
 
-**Not yet implemented:** customer accounts, refund flows from the CMS. A demo project lives in
+**Not yet implemented:** refund flows from the CMS, creating an account during checkout. A demo project lives in
 [atwx/silverstripe-checkout-demo](https://github.com/atwx/silverstripe-checkout-demo).

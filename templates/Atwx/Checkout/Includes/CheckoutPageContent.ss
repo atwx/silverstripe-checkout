@@ -7,6 +7,9 @@
     <% if $CheckoutForm %>
         <div class="checkout-grid">
             <div class="checkout-grid__main">
+                <% if $CheckoutLoginLink %>
+                    <p class="checkout-login-hint"><%t Atwx\Checkout.CheckoutLoginHint 'Sie haben ein Kundenkonto?' %> <a href="$CheckoutLoginLink"><%t Atwx\Checkout.Login 'Anmelden' %></a></p>
+                <% end_if %>
                 $CheckoutForm
             </div>
             <aside class="checkout-grid__aside">

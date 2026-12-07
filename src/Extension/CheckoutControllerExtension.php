@@ -15,6 +15,7 @@ use SilverStripe\Model\ArrayData;
  *   $CartDrawer               cart drawer, opened by $CartLink (content loaded by
  *                             script, so the page itself stays cacheable)
  *   $CartDrawer('floating')   the same plus a floating button at the right edge
+ *   $AccountLink              "Anmelden" / "Mein Konto" (depends on the session)
  *   $CurrentCart       the visitor's cart or null (makes the page session-dependent)
  */
 class CheckoutControllerExtension extends Extension
@@ -28,6 +29,11 @@ class CheckoutControllerExtension extends Extension
     public function CartLink(): DBHTMLText
     {
         return ArrayData::create([])->renderWith('Atwx/Checkout/Includes/CartLink');
+    }
+
+    public function AccountLink(): DBHTMLText
+    {
+        return ArrayData::create([])->renderWith('Atwx/Checkout/Includes/AccountLink');
     }
 
     public function CurrentCart(): ?Order

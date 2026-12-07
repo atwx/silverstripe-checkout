@@ -30,6 +30,7 @@ class CheckoutTemplateGlobals implements TemplateGlobalProvider
             'CheckoutCartCookie' => 'cartCookie',
             'CheckoutMaxQuantity' => 'maxQuantity',
             'CheckoutDiscountCodes' => 'discountCodes',
+            'CheckoutAccountLink' => 'accountLink',
         ];
     }
 
@@ -66,6 +67,11 @@ class CheckoutTemplateGlobals implements TemplateGlobalProvider
     public static function maxQuantity(): int
     {
         return CartService::singleton()->maxQuantity();
+    }
+
+    public static function accountLink(): ?string
+    {
+        return CheckoutLinks::singleton()->accountLink();
     }
 
     /** Whether to show the discount code field (any active codes exist). */

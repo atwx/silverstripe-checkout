@@ -2,6 +2,7 @@
 
 namespace Atwx\Checkout\Control;
 
+use Atwx\Checkout\Forms\AddressFields;
 use Atwx\Checkout\Forms\CheckoutValidator;
 use Atwx\Checkout\Model\Address;
 use Atwx\Checkout\Model\Order;
@@ -15,10 +16,8 @@ use SilverStripe\Core\Validation\ValidationException;
 use SilverStripe\Core\Validation\ValidationResult;
 use SilverStripe\Forms\CheckboxField;
 use SilverStripe\Forms\CompositeField;
-use SilverStripe\Forms\DropdownField;
 use SilverStripe\Forms\EmailField;
 use SilverStripe\Forms\FieldList;
-use SilverStripe\Forms\FormField;
 use SilverStripe\Forms\Form;
 use SilverStripe\Forms\FormAction;
 use SilverStripe\Forms\HeaderField;
@@ -66,15 +65,16 @@ trait CheckoutPageControllerTrait
                 TextField::create('Phone', _t(__TRAIT__ . '.Phone', 'Telefon (optional)')),
                 HeaderField::create('BillingHeader', _t(__TRAIT__ . '.BillingAddress', 'Rechnungsadresse'), 2),
             ],
-            $this->addressFields('Billing', [
-                'FirstName' => $member?->FirstName,
-                'Surname' => $member?->Surname,
-            ]),
+            AddressFields::create('Billing', $this->billingDefaults($member)),
             [
-                CheckboxField::create('SeparateShipping', _t(__TRAIT__ . '.SeparateShipping', 'An eine andere Adresse liefern')),
+                CheckboxField::create(
+                    'SeparateShipping',
+                    _t(__TRAIT__ . '.SeparateShipping', 'An eine andere Adresse liefern'),
+                    $member && $member->hasMethod('ShippingAddress') && $member->ShippingAddress()->exists()
+                ),
                 CompositeField::create(array_merge(
                     [HeaderField::create('ShippingHeader', _t(__TRAIT__ . '.ShippingAddress', 'Lieferadresse'), 2)],
-                    $this->addressFields('Shipping')
+                    AddressFields::create('Shipping', $member?->hasMethod('ShippingAddress') ? $member->ShippingAddress() : null)
                 ))->setName('ShippingFields')->addExtraClass('checkout-shipping'),
             ]
         ));
@@ -100,10 +100,7 @@ trait CheckoutPageControllerTrait
                 ->addExtraClass('checkout-button checkout-button--order')
         );
 
-        $required = ['Email', 'PaymentMethod', 'AcceptTerms'];
-        foreach (Address::REQUIRED_FIELDS as $name) {
-            $required[] = 'Billing' . $name;
-        }
+        $required = array_merge(['Email', 'PaymentMethod', 'AcceptTerms'], AddressFields::required('Billing'));
         $this->extend('updateCheckoutRequiredFields', $required);
 
         $form = Form::create($this, 'CheckoutForm', $fields, $actions, CheckoutValidator::create($required));
@@ -222,35 +219,28 @@ trait CheckoutPageControllerTrait
     }
 
     /**
-     * @return FormField[]
+     * Billing address prefill: the member's address from the account, or at
+     * least the name.
      */
-    protected function addressFields(string $prefix, array $defaults = []): array
+    protected function billingDefaults(?\SilverStripe\Security\Member $member): array|Address|null
     {
-        $labels = [
-            'Company' => _t(__TRAIT__ . '.Company', 'Firma / Institution (optional)'),
-            'FirstName' => _t(__TRAIT__ . '.FirstName', 'Vorname'),
-            'Surname' => _t(__TRAIT__ . '.Surname', 'Nachname'),
-            'Street' => _t(__TRAIT__ . '.Street', 'Straße und Hausnummer'),
-            'AddressLine2' => _t(__TRAIT__ . '.AddressLine2', 'Adresszusatz (optional)'),
-            'PostalCode' => _t(__TRAIT__ . '.PostalCode', 'PLZ'),
-            'City' => _t(__TRAIT__ . '.City', 'Ort'),
-            'Country' => _t(__TRAIT__ . '.Country', 'Land'),
-        ];
-        $countries = Address::countryOptions();
-        $fields = [];
-        foreach (Address::FORM_FIELDS as $name) {
-            $fieldName = $prefix . $name;
-            if ($name === 'Country') {
-                $fields[] = count($countries) > 1
-                    ? DropdownField::create($fieldName, $labels[$name], $countries, Address::config()->get('default_country'))
-                    : HiddenField::create($fieldName, '', array_key_first($countries));
-                continue;
-            }
-            $field = TextField::create($fieldName, $labels[$name], $defaults[$name] ?? null);
-            $field->addExtraClass('checkout-field--' . strtolower($name));
-            $fields[] = $field;
+        if (!$member) {
+            return null;
         }
-        return $fields;
+        if ($member->hasMethod('BillingAddress') && $member->BillingAddress()->exists()) {
+            return $member->BillingAddress();
+        }
+        return ['FirstName' => $member->FirstName, 'Surname' => $member->Surname];
+    }
+
+    /** Login link for guests at the checkout, returning here. */
+    public function CheckoutLoginLink(): ?string
+    {
+        if (Security::getCurrentUser()) {
+            return null;
+        }
+        $account = CheckoutLinks::singleton()->accountLink();
+        return $account ? $account . '?BackURL=' . urlencode($this->Link()) : null;
     }
 
     /** "I accept the terms" label, linking the legal pages that are configured. */

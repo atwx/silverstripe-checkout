@@ -7,4 +7,5 @@ SilverStripe\Control\Director:
   rules:
     'checkout/webhook/$Gateway!': Atwx\Checkout\Control\WebhookController
     'checkout/cart//$Action/$ID': Atwx\Checkout\Control\CartController
+    'checkout/account//$Action/$ID': Atwx\Checkout\Control\AccountController
     'checkout//$Action/$ID': Atwx\Checkout\Control\CheckoutController
