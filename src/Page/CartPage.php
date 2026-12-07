@@ -5,11 +5,21 @@ namespace Atwx\Checkout\Page;
 use Page;
 use SilverStripe\ORM\DB;
 
+// Optional CMS integration: without silverstripe/cms (and the project's Page
+// class) this class is not declared at all, so the config system, which loads
+// every class in the manifest, does not fail on the missing parent.
+if (!class_exists(\SilverStripe\CMS\Model\SiteTree::class) || !class_exists(\Page::class)) {
+    return;
+}
+
 /**
- * The full cart page (quantities, removal, totals, link to the checkout).
- * The drawer shows the same cart; this page is its no-JS and mobile fallback.
+ * The cart page as a CMS page type (only with silverstripe/cms): the full cart
+ * in the site's page layout, with an editable intro. Without it the module
+ * serves the same cart at /checkout/cart (CartController).
  *
  * One CartPage is created on dev/build unless create_default_page is false.
+ * Do not reference this class unless the CMS is installed (it extends Page);
+ * use CheckoutLinks::cartPage() instead.
  */
 class CartPage extends Page
 {
@@ -25,24 +35,10 @@ class CartPage extends Page
 
     private static bool $create_default_page = true;
 
-    /** After a no-JS "add to cart", go to the cart page instead of back. */
-    private static bool $redirect_after_add = false;
-
     private static array $defaults = [
         'ShowInMenus' => false,
         'ShowInSearch' => false,
     ];
-
-    /**
-     * Link to the next step after the cart (the checkout). Null hides the
-     * button; set it with the updateCheckoutLink(&$link) extension hook.
-     */
-    public function CheckoutLink(): ?string
-    {
-        $link = null;
-        $this->extend('updateCheckoutLink', $link);
-        return $link;
-    }
 
     public static function find(): ?self
     {

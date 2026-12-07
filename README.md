@@ -11,7 +11,7 @@ payment — that stays in your application, wired up through extensions and hook
 ## Requirements
 
 - PHP 8.3+
-- Silverstripe 6 with silverstripe/cms (the cart page is a page type)
+- Silverstripe 6 (framework + admin); `silverstripe/cms` is optional (adds the `CartPage` page type)
 - `mollie/mollie-api-php` (pulled in automatically; only needed if you use the Mollie gateway)
 
 ## Installation
@@ -111,12 +111,33 @@ Theme the default styles with custom properties (`--checkout-accent`, `--checkou
 
 ### Cart page
 
-`Atwx\Checkout\Page\CartPage` is a page type: the full cart, as no-JS and mobile fallback.
-One is created on `dev/build` (`create_default_page: false` to switch off). The button to the
-next step appears once an extension sets the link:
+The full cart (no-JS and mobile fallback) is shown by any controller that uses
+`Atwx\Checkout\Control\CartPageControllerTrait` and includes
+`Atwx/Checkout/Includes/CartPageContent`:
+
+- **Without the CMS** the module serves it at `/checkout/cart` (`CartController`, template
+  `Atwx/Checkout/Control/CartController.ss` — override it to use your layout). Add the template
+  helpers to your own base controller:
+
+  ```yaml
+  App\Control\BaseController:
+    extensions:
+      - Atwx\Checkout\Extension\CheckoutControllerExtension
+  ```
+
+  Or use the trait in a controller of your own and route it where you like.
+
+- **With `silverstripe/cms`** there is the `Atwx\Checkout\Page\CartPage` page type (one is
+  created on `dev/build`, `create_default_page: false` to switch off), the helpers are on every
+  page, and `/checkout/cart` redirects to the page. The class is only declared when the CMS and
+  the project's `Page` exist, so do not reference it directly — use
+  `CheckoutLinks::singleton()->cartPage()`.
+
+`Atwx\Checkout\Service\CheckoutLinks` decides where the cart lives (`cartLink()`) and what the
+next step is (`checkoutLink()`, null hides the button). Change them with extensions:
 
 ```php
-public function updateCheckoutLink(?string &$link): void { $link = CheckoutPage::find()?->Link(); }
+public function updateCheckoutLink(?string &$link): void { $link = '/kasse'; }
 ```
 
 ### Cart endpoints
@@ -136,12 +157,15 @@ otherwise they redirect back (`BackURL` or referer, on-site only).
 ```yaml
 Atwx\Checkout\Service\CartService:
   max_quantity: 99
+Atwx\Checkout\Control\CartController:
+  redirect_after_add: false             # no-JS add: go to the cart instead of back
 Atwx\Checkout\Task\PruneCartsTask:   # sake tasks:checkout-prune-carts, run daily
   guest_cart_lifetime_days: 30
   member_cart_lifetime_days: 180
 ```
 
-Hooks: `updateCanAddToCart(&$can, $quantity, $cart)` on the purchasable (e.g. stock),
+Template globals: `$CheckoutCartPageLink`, `$CheckoutLink`, `$CheckoutCartEndpoint`,
+`$CheckoutMaxQuantity`. Hooks: `updateCanAddToCart(&$can, $quantity, $cart)` on the purchasable (e.g. stock),
 `onCartCreated`, `onCartChanged`, `updateCartTotal(&$total)` and `onOrderPlaced` on the order.
 
 ## Processing status

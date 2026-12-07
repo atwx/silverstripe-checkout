@@ -36,10 +36,10 @@
         <strong>$Cart.TotalFormatted</strong>
     </div>
     <div class="checkout-actions">
-        <% if $CartPage.CheckoutLink %>
-            <a href="$CartPage.CheckoutLink" class="checkout-button"><%t Atwx\Checkout.ToCheckout 'Zur Kasse gehen' %></a>
-        <% else_if $CartPage %>
-            <a href="$CartPage.Link" class="checkout-button" data-checkout-hide-on-cartpage><%t Atwx\Checkout.ToCart 'Zum Warenkorb' %></a>
+        <% if $CheckoutLink %>
+            <a href="$CheckoutLink" class="checkout-button"><%t Atwx\Checkout.ToCheckout 'Zur Kasse gehen' %></a>
+        <% else %>
+            <a href="$CheckoutCartPageLink" class="checkout-button" data-checkout-hide-on-cartpage><%t Atwx\Checkout.ToCart 'Zum Warenkorb' %></a>
         <% end_if %>
     </div>
 <% else %>

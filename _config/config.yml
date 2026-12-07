@@ -14,7 +14,13 @@ Atwx\Checkout\Payment\GatewayRegistry:
 Atwx\Checkout\Service\OrderService:
   order_number_format: 'ORD-{year}-{seq:05}'
   currency: 'EUR'
-
+---
+Name: checkout-cms
+Only:
+  classexists: 'SilverStripe\CMS\Controllers\ContentController'
+---
+# With the CMS: $CartLink / $CartDrawer on every page. Without it, add the
+# extension to your own base controller.
 SilverStripe\CMS\Controllers\ContentController:
   extensions:
     - Atwx\Checkout\Extension\CheckoutControllerExtension

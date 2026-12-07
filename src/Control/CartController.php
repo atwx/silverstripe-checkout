@@ -4,8 +4,8 @@ namespace Atwx\Checkout\Control;
 
 use Atwx\Checkout\Extension\PurchasableExtension;
 use Atwx\Checkout\Model\Order;
-use Atwx\Checkout\Page\CartPage;
 use Atwx\Checkout\Service\CartService;
+use Atwx\Checkout\Service\CheckoutLinks;
 use InvalidArgumentException;
 use SilverStripe\Control\Controller;
 use SilverStripe\Control\Director;
@@ -15,12 +15,14 @@ use SilverStripe\Core\ClassInfo;
 use SilverStripe\Model\ArrayData;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\Security\SecurityToken;
+use SilverStripe\i18n\i18n;
 
 /**
- * Cart endpoints. Every POST answers JSON for script requests (Accept:
+ * Cart page and endpoints. Every POST answers JSON for script requests (Accept:
  * application/json or X-Requested-With) and redirects back otherwise, so the
  * same forms work with and without JavaScript.
  *
+ *   GET  /checkout/cart          the cart page (redirects to the CartPage if the CMS has one)
  *   GET  /checkout/cart/json     cart state + rendered drawer content
  *   POST /checkout/cart/add      PurchasableClass, PurchasableID, Quantity
  *   POST /checkout/cart/update   ItemID, Quantity (0 removes)
@@ -30,7 +32,14 @@ use SilverStripe\Security\SecurityToken;
  */
 class CartController extends Controller
 {
+    use CartPageControllerTrait;
+
+    public const MESSAGE_SESSION_KEY = 'Atwx\\Checkout.CartMessage';
+
     private static string $url_segment = 'checkout/cart';
+
+    /** After a no-JS "add to cart", go to the cart page instead of back. */
+    private static bool $redirect_after_add = false;
 
     private static array $allowed_actions = [
         'json',
@@ -39,10 +48,22 @@ class CartController extends Controller
         'remove',
     ];
 
+    /**
+     * Standalone cart page for projects without a CartPage (e.g. without the
+     * CMS). Override Atwx/Checkout/Control/CartController.ss in your theme to
+     * put it into your layout.
+     */
     public function index(HTTPRequest $request): HTTPResponse
     {
-        $page = CartPage::find();
-        return $this->redirect($page ? $page->Link() : '/');
+        $page = CheckoutLinks::singleton()->cartPage();
+        if ($page) {
+            return $this->redirect($page->Link());
+        }
+        $html = $this->customise([
+            'Title' => _t(self::class . '.Title', 'Warenkorb'),
+            'Lang' => str_replace('_', '-', i18n::get_locale()),
+        ])->renderWith(['Atwx/Checkout/Control/CartController']);
+        return HTTPResponse::create($html)->addHeader('Cache-Control', 'no-store');
     }
 
     public function json(HTTPRequest $request): HTTPResponse
@@ -129,7 +150,6 @@ class CartController extends Controller
             'message' => $message,
             'html' => (string) ArrayData::create([
                 'Cart' => $cart,
-                'CartPage' => CartPage::find(),
             ])->renderWith('Atwx/Checkout/Includes/CartContents'),
         ];
     }
@@ -174,14 +194,14 @@ class CartController extends Controller
             return $this->jsonResponse($data, $status);
         }
         if ($status >= 400) {
-            $request->getSession()->set('Atwx\Checkout.CartMessage', $message);
+            $request->getSession()->set(self::MESSAGE_SESSION_KEY, $message);
         }
-        $page = CartPage::find();
+        $cartLink = CheckoutLinks::singleton()->cartLink();
         $back = $request->postVar('BackURL') ?: $request->getHeader('Referer');
-        if ($added && $page && CartPage::config()->get('redirect_after_add')) {
-            $back = $page->Link();
+        if ($added && static::config()->get('redirect_after_add')) {
+            $back = $cartLink;
         }
-        return $this->redirect($back && Director::is_site_url($back) ? $back : ($page ? $page->Link() : '/'));
+        return $this->redirect($back && Director::is_site_url($back) ? $back : $cartLink);
     }
 
     private function jsonResponse(?array $data = null, int $status = 200): HTTPResponse

@@ -86,8 +86,22 @@ class CartControllerTest extends FunctionalTest
         $this->assertSame(405, $this->get('checkout/cart/add')->getStatusCode());
     }
 
-    public function testFormPostRedirectsBackAndCartPageListsItems(): void
+    public function testStandaloneCartPageWithoutCartPage(): void
     {
+        $p = $this->purchasable();
+        $this->addPost(TestPurchasable::class, $p->ID);
+
+        $response = $this->get('checkout/cart');
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertStringContainsString('data-checkout-cartpage', $response->getBody());
+        $this->assertStringContainsString('Buch', $response->getBody());
+    }
+
+    public function testFormPostRedirectsBackAndCmsCartPageListsItems(): void
+    {
+        if (!class_exists(CartPage::class)) {
+            $this->markTestSkipped('silverstripe/cms is not installed');
+        }
         $page = CartPage::create(['Title' => 'Warenkorb', 'URLSegment' => 'warenkorb']);
         $page->write();
         $page->publishSingle();
@@ -104,6 +118,9 @@ class CartControllerTest extends FunctionalTest
         $body = $this->get('warenkorb')->getBody();
         $this->assertStringContainsString('Buch', $body);
         $this->assertStringContainsString('data-checkout-cartpage', $body);
+
+        // The module's own cart URL hands over to the CMS page.
+        $this->assertStringEndsWith('/warenkorb', $this->get('checkout/cart')->getHeader('Location'));
     }
 
     public function testRedirectTargetMustBeOnSite(): void
