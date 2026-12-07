@@ -137,6 +137,7 @@ class CartService
             'PurchasableID' => $purchasable->ID,
         ])->first();
         $newQuantity = min((int) ($item?->Quantity ?? 0) + $quantity, $this->maxQuantity());
+        $this->assertAvailable($purchasable, $newQuantity);
 
         if (!$this->canAdd($purchasable, $newQuantity, $cart)) {
             throw new InvalidArgumentException(
@@ -174,6 +175,9 @@ class CartService
         } else {
             $quantity = min($quantity, $this->maxQuantity());
             $purchasable = $item->getLivePurchasable();
+            if ($purchasable) {
+                $this->assertAvailable($purchasable, $quantity);
+            }
             if (!$purchasable || !$this->canAdd($purchasable, $quantity, $cart)) {
                 throw new InvalidArgumentException(
                     _t(self::class . '.CannotChangeQuantity', 'Diese Menge ist nicht verfügbar.')
@@ -221,6 +225,11 @@ class CartService
                 continue;
             }
             $orderService->snapshot($item, $purchasable);
+            // E.g. the stock went down since the item was added.
+            $limit = $this->maxQuantityFor($purchasable);
+            if ((int) $item->Quantity > $limit) {
+                $item->Quantity = $limit;
+            }
             if ($item->isChanged()) {
                 $item->write();
             }
@@ -336,6 +345,28 @@ class CartService
     public function maxQuantity(): int
     {
         return max(1, (int) static::config()->get('max_quantity'));
+    }
+
+    /**
+     * Most of this purchasable one cart may hold: max_quantity, lowered by
+     * updateMaxQuantity(int &$max) on the purchasable (e.g. StockExtension).
+     */
+    public function maxQuantityFor(DataObject $purchasable): int
+    {
+        $max = $this->maxQuantity();
+        $purchasable->extend('updateMaxQuantity', $max);
+        return max(0, $max);
+    }
+
+    /** @throws InvalidArgumentException naming how many are left */
+    private function assertAvailable(DataObject $purchasable, int $quantity): void
+    {
+        $limit = $this->maxQuantityFor($purchasable);
+        if ($quantity > $limit && $limit < $this->maxQuantity()) {
+            throw new InvalidArgumentException($limit > 0
+                ? _t(self::class . '.OnlyLeft', 'Davon sind nur noch {count} Stück vorrätig.', ['count' => $limit])
+                : _t(self::class . '.SoldOut', 'Dieser Titel ist vergriffen.'));
+        }
     }
 
     private function canAdd(DataObject $purchasable, int $quantity, Order $cart): bool

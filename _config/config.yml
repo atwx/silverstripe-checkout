@@ -25,6 +25,7 @@ Atwx\Checkout\Service\CartService:
 Atwx\Checkout\Model\Order:
   extensions:
     - Atwx\Checkout\Extension\OrderMailExtension
+    - Atwx\Checkout\Extension\StockOrderExtension
 ---
 Name: checkout-cms
 Only:

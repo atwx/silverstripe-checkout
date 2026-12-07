@@ -14,6 +14,8 @@
             <span><%t Atwx\Checkout.AddToCart 'In den Warenkorb' %></span>
         </button>
     </form>
+<% else_if $SoldOut %>
+    <p class="checkout-add checkout-add--unavailable checkout-add--soldout"><%t Atwx\Checkout.SoldOut 'Vergriffen' %></p>
 <% else %>
     <p class="checkout-add checkout-add--unavailable"><%t Atwx\Checkout.NotAvailable 'Nicht verfügbar' %></p>
 <% end_if %>

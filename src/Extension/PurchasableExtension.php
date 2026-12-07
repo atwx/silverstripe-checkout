@@ -22,6 +22,7 @@ use SilverStripe\Security\Security;
  *       - Atwx\Checkout\Extension\PurchasableExtension
  *
  * @property float $Price
+ * @property float $RegularPrice
  * @property bool  $IsActive
  * @extends Extension<DataObject&static>
  */
@@ -29,6 +30,8 @@ class PurchasableExtension extends Extension
 {
     private static array $db = [
         'Price' => 'Currency',
+        // Former price, shown struck through when higher than Price (special offers).
+        'RegularPrice' => 'Currency',
         'IsActive' => 'Boolean(1)',
     ];
 
@@ -40,6 +43,38 @@ class PurchasableExtension extends Extension
     public function PriceFormatted(): string
     {
         return OrderService::formatAmount((float) $this->getOwner()->Price);
+    }
+
+    /** Whether a higher former price is set (show it struck through). */
+    public function HasReducedPrice(): bool
+    {
+        return (float) $this->getOwner()->RegularPrice > (float) $this->getOwner()->Price;
+    }
+
+    public function RegularPriceFormatted(): string
+    {
+        return OrderService::formatAmount((float) $this->getOwner()->RegularPrice);
+    }
+
+    /**
+     * The price for templates, with the former price struck through on special
+     * offers: $PriceTag. Markup: Atwx/Checkout/Includes/PriceTag.
+     */
+    public function PriceTag(): DBHTMLText
+    {
+        return $this->getOwner()->renderWith('Atwx/Checkout/Includes/PriceTag');
+    }
+
+    public function updateCMSFields(\SilverStripe\Forms\FieldList $fields): void
+    {
+        $fields->dataFieldByName('Price')?->setTitle(_t(self::class . '.Price', 'Preis'));
+        $fields->dataFieldByName('RegularPrice')
+            ?->setTitle(_t(self::class . '.RegularPrice', 'Alter Preis'))
+            ->setDescription(_t(
+                self::class . '.RegularPriceDescription',
+                'Optional. Ist er höher als der Preis, wird er durchgestrichen daneben angezeigt.'
+            ));
+        $fields->dataFieldByName('IsActive')?->setTitle(_t(self::class . '.IsActive', 'Bestellbar'));
     }
 
     /**
@@ -100,8 +135,9 @@ class PurchasableExtension extends Extension
             'PurchasableClass' => $owner->ClassName,
             'PurchasableID' => $owner->ID,
             'WithQuantity' => (bool) $withQuantity,
-            'MaxQuantity' => CartService::singleton()->maxQuantity(),
+            'MaxQuantity' => max(1, CartService::singleton()->maxQuantityFor($owner)),
             'CanPurchase' => $this->CanPurchase(Security::getCurrentUser()),
+            'SoldOut' => $owner->hasMethod('isSoldOut') && $owner->isSoldOut(),
         ])->renderWith('Atwx/Checkout/Includes/AddToCartForm');
     }
 

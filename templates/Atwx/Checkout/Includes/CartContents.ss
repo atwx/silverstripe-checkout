@@ -16,7 +16,7 @@
                             <input type="hidden" name="SecurityID" value="$SecurityID">
                             <label>
                                 <span class="checkout-line__label"><%t Atwx\Checkout.Quantity 'Menge' %></span>
-                                <input type="number" name="Quantity" value="$Quantity" min="0" max="$CheckoutMaxQuantity" inputmode="numeric" class="checkout-quantity">
+                                <input type="number" name="Quantity" value="$Quantity" min="0" max="$MaxQuantity" inputmode="numeric" class="checkout-quantity">
                             </label>
                             <button type="submit" class="checkout-link-button" data-checkout-noscript><%t Atwx\Checkout.Update 'Aktualisieren' %></button>
                         </form>

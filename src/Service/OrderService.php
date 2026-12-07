@@ -9,6 +9,7 @@ use NumberFormatter;
 use SilverStripe\Core\Config\Configurable;
 use SilverStripe\Core\Injector\Injectable;
 use SilverStripe\ORM\DataObject;
+use SilverStripe\ORM\DB;
 use SilverStripe\ORM\FieldType\DBDatetime;
 use SilverStripe\i18n\i18n;
 
@@ -83,16 +84,27 @@ class OrderService
             throw new InvalidArgumentException('An empty cart cannot be placed.');
         }
 
-        $cart->CustomerEmail = $customerData['Email'] ?? $cart->CustomerEmail;
-        $cart->CustomerName = $customerData['Name'] ?? $cart->CustomerName;
-        if (!empty($customerData['MemberID'])) {
-            $cart->MemberID = (int) $customerData['MemberID'];
-        }
-        $cart->Currency = $cart->Currency ?: self::config()->get('currency');
-        $cart->PlacedAt = DBDatetime::now()->Rfc2822();
-        $cart->OrderNumber = $this->generateOrderNumber();
-        $cart->Status = 'pending';
-        $cart->write();
+        DB::get_conn()->withTransaction(function () use ($cart, $customerData) {
+            // Last veto before the cart becomes an order, e.g. stock (StockOrderExtension);
+            // an exception rolls back what the hook booked.
+            $cart->extend('onBeforeOrderPlaced');
+            $cart->CustomerEmail = $customerData['Email'] ?? $cart->CustomerEmail;
+            $cart->CustomerName = $customerData['Name'] ?? $cart->CustomerName;
+            if (!empty($customerData['MemberID'])) {
+                $cart->MemberID = (int) $customerData['MemberID'];
+            }
+            $cart->Currency = $cart->Currency ?: self::config()->get('currency');
+            $cart->PlacedAt = DBDatetime::now()->Rfc2822();
+            $cart->OrderNumber = $this->generateOrderNumber();
+            $cart->Status = 'pending';
+            $cart->write();
+        }, function () use ($cart) {
+            // The transaction rolled back: keep the in-memory object a cart, too.
+            $cart->Status = Order::STATUS_CART;
+            $cart->OrderNumber = null;
+            $cart->PlacedAt = null;
+            $cart->StockDeducted = false;
+        });
         $cart->extend('onOrderPlaced');
 
         return $cart;

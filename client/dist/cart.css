@@ -638,3 +638,19 @@ html.checkout-cart-open {
 .checkout-form .field.checkbox > .message {
     flex-basis: 100%;
 }
+
+/* Price with a former price struck through ($PriceTag) */
+.checkout-price__regular {
+    margin-right: .35em;
+    color: var(--checkout-muted);
+    font-weight: normal;
+}
+
+.checkout-price--reduced .checkout-price__current {
+    color: var(--checkout-danger);
+}
+
+.checkout-add--soldout {
+    color: var(--checkout-danger);
+    font-weight: 700;
+}

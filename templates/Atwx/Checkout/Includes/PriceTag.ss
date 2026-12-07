@@ -1,0 +1,2 @@
+<%-- Price of a purchasable; the former price struck through on special offers. Scope: the purchasable. --%>
+<span class="checkout-price<% if $HasReducedPrice %> checkout-price--reduced<% end_if %>"><% if $HasReducedPrice %><del class="checkout-price__regular"><span class="checkout-visually-hidden"><%t Atwx\Checkout.RegularPrice 'statt' %> </span>$RegularPriceFormatted</del> <% end_if %><span class="checkout-price__current">$PriceFormatted</span></span>

@@ -44,6 +44,12 @@ App\VideoProduct:
 `PriceFormatted()` and `CanPurchase($member)`. Veto a purchase from the app via the
 `canPurchase` extension hook.
 
+### Price and former price
+
+`PurchasableExtension` adds `Price`, `RegularPrice` (former price) and `IsActive`. Use `$PriceTag`
+in templates: it shows the former price struck through when it is higher than the price
+(`HasReducedPrice`, `RegularPriceFormatted`; markup in `Atwx/Checkout/Includes/PriceTag.ss`).
+
 ## Creating an order and starting payment
 
 ```php
@@ -262,6 +268,39 @@ Of several applicable discounts only the highest applies; if an entered code is 
 customer is told so. The code field only shows while active codes exist (`$CheckoutDiscountCodes`).
 Endpoints: `POST checkout/cart/discount` (`Code`), `POST checkout/cart/removediscount`.
 
+## Stock
+
+Optional, per purchasable class:
+
+```yaml
+App\Shop\Product:
+  extensions:
+    - Atwx\Checkout\Extension\PurchasableExtension
+    - Atwx\Checkout\Extension\StockExtension
+```
+
+With "Bestand führen" (`TrackStock`) ticked, `Stock` counts the copies on hand:
+
+- the cart allows at most that many ("Davon sind nur noch 3 Stück vorrätig."), and follows the
+  stock down if it drops meanwhile;
+- at 0 the title is sold out: `$AddToCartForm` shows "Vergriffen", it cannot be bought
+  (`isSoldOut()`, `getStockLeft()` for your own templates);
+- placing an order deducts the stock inside the placement transaction with a conditional update,
+  so concurrent orders cannot oversell — the customer gets a message instead;
+- cancelling the order, or staff setting a processing status from `restock_processing_statuses`
+  (default `cancelled`), puts the stock back; leaving that status deducts it again.
+
+Staff correct the number in the CMS. Versioned purchasables get the change on both stages.
+
+```yaml
+Atwx\Checkout\Service\StockService:
+  restock_processing_statuses: [cancelled]
+```
+
+Other limits per purchasable: `updateMaxQuantity(int &$max)`. The placement can be vetoed by any
+order extension through `onBeforeOrderPlaced()` (throw `InvalidArgumentException` with a message
+for the customer).
+
 ## Processing status
 
 Next to the lifecycle `Status` (driven by payments, read-only in the CMS) an order has a
@@ -408,8 +447,8 @@ return URLs, order/payment hooks, cart (order in status `cart`, session + member
 login), cart endpoints, `CartPage`, cart drawer / cart link / add-to-cart templates with script and
 styles, checkout (`CheckoutController` / `CheckoutPage`, addresses, terms, retry), invoice
 gateway, order mails, shipping by weight, discount codes and customer group discounts,
-configurable processing status, cart pruning task, `CheckoutAdmin`,
+stock, former prices, configurable processing status, cart pruning task, `CheckoutAdmin`,
 PHPUnit suite.
 
-**Not yet implemented:** customer accounts, stock, refund flows from the CMS. A demo project lives in
+**Not yet implemented:** customer accounts, refund flows from the CMS. A demo project lives in
 [atwx/silverstripe-checkout-demo](https://github.com/atwx/silverstripe-checkout-demo).

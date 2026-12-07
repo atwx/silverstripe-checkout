@@ -82,6 +82,14 @@ class OrderItem extends DataObject
         return $purchasable && $purchasable->hasMethod('Link') ? $purchasable->Link() : null;
     }
 
+    /** Highest quantity allowed for this line (stock, max_quantity), for the quantity field. */
+    public function MaxQuantity(): int
+    {
+        $purchasable = $this->getLivePurchasable();
+        $service = \Atwx\Checkout\Service\CartService::singleton();
+        return $purchasable ? max(1, $service->maxQuantityFor($purchasable)) : $service->maxQuantity();
+    }
+
     /** Weight of the line in grams (purchasable weight × quantity). */
     public function getWeight(): int
     {
