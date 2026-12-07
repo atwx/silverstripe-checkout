@@ -3,6 +3,8 @@
 namespace Atwx\Checkout\Model;
 
 use Atwx\Checkout\Service\OrderService;
+use SilverStripe\Forms\DropdownField;
+use SilverStripe\Forms\FieldList;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\ORM\DB;
 use SilverStripe\ORM\FieldType\DBDatetime;
@@ -12,23 +14,44 @@ use SilverStripe\Security\Member;
  * What was bought, by whom, at what price, in which state.
  * An Order has many Payments because retries are first-class.
  *
+ * A cart is an Order in Status 'cart': items are added to it, their prices
+ * follow the purchasables until the cart is placed (OrderService::placeCart),
+ * which freezes the snapshots, assigns the order number and moves it to 'pending'.
+ *
+ * Two independent states:
+ * - Status: the lifecycle owned by the module (cart → pending → completed /
+ *   cancelled / refunded). Payment reconciliation and the onOrderCompleted hook
+ *   depend on it, so it is not editable in the CMS.
+ * - ProcessingStatus: the fulfilment state for the shop staff (e.g. new,
+ *   processing, shipped). The list is configurable per project, see
+ *   getProcessingStatuses(). It is set to default_processing_status when the
+ *   order completes.
+ *
  * @property string $OrderNumber
  * @property string $CustomerEmail
  * @property string $CustomerName
  * @property string $Status
+ * @property string $ProcessingStatus
  * @property float  $TotalAmount
  * @property string $Currency
  * @property string $AccessToken
+ * @property int    $MemberID
+ * @method Member Member()
+ * @method \SilverStripe\ORM\HasManyList<OrderItem> Items()
+ * @method \SilverStripe\ORM\HasManyList<Payment> Payments()
  */
 class Order extends DataObject
 {
+    public const STATUS_CART = 'cart';
+
     private static string $table_name = 'Atwx_Checkout_Order';
 
     private static array $db = [
         'OrderNumber' => 'Varchar(32)',
         'CustomerEmail' => 'Varchar(255)',
         'CustomerName' => 'Varchar(255)',
-        'Status' => "Enum('pending,completed,cancelled,refunded','pending')",
+        'Status' => "Enum('cart,pending,completed,cancelled,refunded','pending')",
+        'ProcessingStatus' => 'Varchar(64)',
         'TotalAmount' => 'Currency',
         'Currency' => 'Varchar(3)',
         'PlacedAt' => 'Datetime',
@@ -44,6 +67,8 @@ class Order extends DataObject
 
     private static array $indexes = [
         'AccessToken' => ['type' => 'unique', 'columns' => ['AccessToken']],
+        'Status' => true,
+        'ProcessingStatus' => true,
     ];
 
     private static array $has_one = [
@@ -55,14 +80,19 @@ class Order extends DataObject
         'Payments' => Payment::class,
     ];
 
+    private static array $cascade_deletes = [
+        'Items',
+    ];
+
     private static string $default_sort = 'Created DESC';
 
     private static array $summary_fields = [
         'OrderNumber' => 'Order',
-        'Created' => 'Date',
+        'PlacedAt' => 'Date',
         'CustomerName' => 'Name',
         'CustomerEmail' => 'E-Mail',
         'Status' => 'Status',
+        'ProcessingStatusLabel' => 'Processing',
         'TotalAmount' => 'Total',
     ];
 
@@ -70,13 +100,95 @@ class Order extends DataObject
         'OrderNumber',
         'CustomerEmail',
         'Status',
+        'ProcessingStatus',
     ];
+
+    /**
+     * Fulfilment states as key => label. Replace the whole list in your project:
+     *
+     *   Atwx\Checkout\Model\Order:
+     *     processing_statuses:
+     *       new: 'Neu'
+     *       processing: 'In Bearbeitung'
+     *       shipped: 'Versandt'
+     *
+     * Empty means the module default (see DEFAULT_PROCESSING_STATUSES). Config
+     * arrays merge, so a project list is added to — not replacing — a non-empty
+     * module list; that is why the default lives in code.
+     */
+    private static array $processing_statuses = [];
+
+    /** Key the processing status is set to when an order completes. */
+    private static string $default_processing_status = 'new';
+
+    public const DEFAULT_PROCESSING_STATUSES = [
+        'new' => 'Neu',
+        'processing' => 'In Bearbeitung',
+        'shipped' => 'Versandt',
+        'cancelled' => 'Storniert',
+    ];
+
+    /** Processing status before the current write, for onProcessingStatusChange. */
+    private ?string $processingStatusBeforeWrite = null;
+
+    private bool $processingStatusChanged = false;
+
+    /**
+     * @return array<string, string> key => (translated) label
+     */
+    public static function getProcessingStatuses(): array
+    {
+        $statuses = static::config()->get('processing_statuses') ?: self::DEFAULT_PROCESSING_STATUSES;
+        $result = [];
+        foreach ($statuses as $key => $label) {
+            $result[$key] = _t(self::class . '.ProcessingStatus_' . $key, (string) $label);
+        }
+        return $result;
+    }
+
+    public function getProcessingStatusLabel(): string
+    {
+        $statuses = static::getProcessingStatuses();
+        return $statuses[$this->ProcessingStatus] ?? (string) $this->ProcessingStatus;
+    }
+
+    public function getCMSFields(): FieldList
+    {
+        $fields = parent::getCMSFields();
+        // The lifecycle status is driven by payments; staff only change the processing status.
+        $fields->makeFieldReadonly(['Status', 'OrderNumber', 'AccessToken', 'PlacedAt', 'CompletedAt', 'TotalAmount']);
+        $fields->replaceField(
+            'ProcessingStatus',
+            DropdownField::create('ProcessingStatus', $this->fieldLabel('ProcessingStatus'), static::getProcessingStatuses())
+                ->setHasEmptyDefault(true)
+        );
+        return $fields;
+    }
 
     protected function onBeforeWrite()
     {
         parent::onBeforeWrite();
         if (!$this->AccessToken) {
             $this->AccessToken = bin2hex(random_bytes(20));
+        }
+        // Only transitions between two set states count: the initial assignment
+        // happens in markAsCompleted() and is announced by onOrderCompleted.
+        $this->processingStatusChanged = false;
+        if ($this->isInDB() && $this->isChanged('ProcessingStatus', self::CHANGE_VALUE)) {
+            $before = (string) ($this->getChangedFields(['ProcessingStatus'], self::CHANGE_VALUE)['ProcessingStatus']['before'] ?? '');
+            $this->processingStatusChanged = $before !== '';
+            $this->processingStatusBeforeWrite = $before;
+        }
+    }
+
+    protected function onAfterWrite()
+    {
+        parent::onAfterWrite();
+        if ($this->processingStatusChanged) {
+            $this->processingStatusChanged = false;
+            $old = $this->processingStatusBeforeWrite;
+            $new = (string) $this->ProcessingStatus;
+            $this->extend('onProcessingStatusChange', $old, $new);
         }
     }
 
@@ -90,16 +202,43 @@ class Order extends DataObject
         return OrderService::formatAmount((float) $this->TotalAmount, $this->Currency ?: null);
     }
 
+    public function isCart(): bool
+    {
+        return $this->Status === self::STATUS_CART;
+    }
+
     public function isCompleted(): bool
     {
         return $this->Status === 'completed';
+    }
+
+    /** Sum of item quantities (not the number of lines). */
+    public function getItemCount(): int
+    {
+        return (int) $this->Items()->sum('Quantity');
+    }
+
+    /** Sum of the item subtotals, before any adjustments. */
+    public function getSubtotal(): float
+    {
+        $total = 0.0;
+        foreach ($this->Items() as $item) {
+            $total += $item->getSubtotal();
+        }
+        return $total;
+    }
+
+    public function SubtotalFormatted(): string
+    {
+        return OrderService::formatAmount($this->getSubtotal(), $this->Currency ?: null);
     }
 
     /**
      * Mark this order completed. Idempotent: the onOrderCompleted hook fires
      * exactly once, on the transition into 'completed' — also when the webhook
      * and the customer's return reconcile concurrently. The transition is claimed
-     * with a conditional UPDATE, so only one request wins.
+     * with a conditional UPDATE, so only one request wins. An empty processing
+     * status is set to the configured default in the same statement.
      */
     public function markAsCompleted(): void
     {
@@ -107,17 +246,23 @@ class Order extends DataObject
             return;
         }
         $now = DBDatetime::now()->Rfc2822();
+        $defaultProcessing = (string) static::config()->get('default_processing_status');
         $table = DataObject::getSchema()->tableName(self::class);
         DB::prepared_query(
-            "UPDATE \"{$table}\" SET \"Status\" = 'completed', \"CompletedAt\" = ?, \"LastEdited\" = ?"
+            "UPDATE \"{$table}\" SET \"Status\" = 'completed', \"CompletedAt\" = ?, \"LastEdited\" = ?,"
+            . " \"ProcessingStatus\" = CASE WHEN \"ProcessingStatus\" IS NULL OR \"ProcessingStatus\" = ''"
+            . " THEN ? ELSE \"ProcessingStatus\" END"
             . " WHERE \"ID\" = ? AND \"Status\" <> 'completed'",
-            [$now, $now, $this->ID]
+            [$now, $now, $defaultProcessing, $this->ID]
         );
         $claimed = DB::affected_rows() > 0;
 
         // Keep the in-memory record in sync; a later write() stores the same values.
         $this->Status = 'completed';
         $this->CompletedAt = $now;
+        if (!$this->ProcessingStatus) {
+            $this->ProcessingStatus = $defaultProcessing;
+        }
 
         if ($claimed) {
             $this->extend('onOrderCompleted');

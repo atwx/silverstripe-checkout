@@ -2,10 +2,16 @@
 
 namespace Atwx\Checkout\Extension;
 
+use Atwx\Checkout\Control\CartController;
+use Atwx\Checkout\Service\CartService;
 use Atwx\Checkout\Service\OrderService;
+use SilverStripe\Assets\Image;
 use SilverStripe\Core\Extension;
 use SilverStripe\ORM\DataObject;
+use SilverStripe\Model\ArrayData;
+use SilverStripe\ORM\FieldType\DBHTMLText;
 use SilverStripe\Security\Member;
+use SilverStripe\Security\Security;
 
 /**
  * The seam between the module and an app's "products". Attach to any app
@@ -24,6 +30,10 @@ class PurchasableExtension extends Extension
     private static array $db = [
         'Price' => 'Currency',
         'IsActive' => 'Boolean(1)',
+    ];
+
+    private static array $defaults = [
+        'IsActive' => true,
     ];
 
     /** Localised price in the checkout currency, e.g. "25,00 €". */
@@ -52,5 +62,43 @@ class PurchasableExtension extends Extension
     public function getPurchasableTitle(): string
     {
         return (string) $this->getOwner()->getTitle();
+    }
+
+    /**
+     * Plain HTML form that posts to the cart (works without JavaScript; the
+     * cart script submits it in the background and opens the cart drawer).
+     * Override the markup in your theme: Atwx/Checkout/Includes/AddToCartForm.ss
+     *
+     *   $AddToCartForm          button only
+     *   $AddToCartForm(1)       with a quantity field
+     */
+    public function AddToCartForm($withQuantity = false): DBHTMLText
+    {
+        $owner = $this->getOwner();
+        return ArrayData::create([
+            'Purchasable' => $owner,
+            'Action' => CartController::singleton()->Link('add'),
+            'PurchasableClass' => $owner->ClassName,
+            'PurchasableID' => $owner->ID,
+            'WithQuantity' => (bool) $withQuantity,
+            'MaxQuantity' => CartService::singleton()->maxQuantity(),
+            'CanPurchase' => $this->CanPurchase(Security::getCurrentUser()),
+        ])->renderWith('Atwx/Checkout/Includes/AddToCartForm');
+    }
+
+    /**
+     * Image shown for this purchasable in the cart. Defaults to a has_one
+     * called Image; implement updateCartImage(&$image) to use something else.
+     */
+    public function CartImage(): ?Image
+    {
+        $owner = $this->getOwner();
+        $image = null;
+        if ($owner->hasMethod('Image') || $owner->getSchema()->hasOneComponent($owner::class, 'Image')) {
+            $candidate = $owner->Image();
+            $image = $candidate instanceof Image && $candidate->exists() ? $candidate : null;
+        }
+        $owner->extend('updateCartImage', $image);
+        return $image;
     }
 }

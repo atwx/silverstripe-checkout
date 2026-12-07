@@ -1,0 +1,358 @@
+/*
+ * atwx/silverstripe-checkout — default cart styles.
+ * Theme it by overriding the custom properties below (e.g. on :root), or skip this
+ * file and style the BEM classes yourself. Plain CSS on purpose (no build step).
+ */
+:root {
+    --checkout-accent: #1f6f43;
+    --checkout-accent-contrast: #fff;
+    --checkout-text: #1d1d1b;
+    --checkout-muted: #666;
+    --checkout-border: #d6d6d6;
+    --checkout-surface: #fff;
+    --checkout-danger: #b3261e;
+    --checkout-radius: 4px;
+    --checkout-drawer-width: min(440px, 100vw);
+    --checkout-toggle-top: 30vh;
+    --checkout-font: inherit;
+}
+
+.checkout-visually-hidden {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.checkout-icon {
+    flex: none;
+}
+
+/* Buttons */
+.checkout-button {
+    display: inline-flex;
+    align-items: center;
+    gap: .5em;
+    padding: .6em 1.1em;
+    border: 0;
+    border-radius: var(--checkout-radius);
+    background: var(--checkout-accent);
+    color: var(--checkout-accent-contrast);
+    font: inherit;
+    font-weight: 700;
+    letter-spacing: .02em;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.checkout-button:hover,
+.checkout-button:focus-visible {
+    filter: brightness(1.12);
+}
+
+.checkout-button:disabled {
+    opacity: .6;
+    cursor: progress;
+}
+
+.checkout-button .checkout-icon {
+    width: 1.3em;
+    height: 1.3em;
+}
+
+.checkout-link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--checkout-muted);
+    font: inherit;
+    font-size: .875em;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.checkout-quantity {
+    width: 4.5em;
+    padding: .35em .5em;
+    border: 1px solid var(--checkout-border);
+    border-radius: var(--checkout-radius);
+    font: inherit;
+}
+
+/* Add to cart */
+.checkout-add {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: .75rem;
+    margin: 0;
+}
+
+.checkout-add__quantity {
+    display: flex;
+    flex-direction: column;
+    gap: .25em;
+    font-size: .875em;
+    font-weight: 700;
+}
+
+.checkout-add--unavailable {
+    color: var(--checkout-danger);
+    font-weight: 700;
+}
+
+.is-loading {
+    opacity: .6;
+    pointer-events: none;
+}
+
+/* Floating toggle */
+.checkout-cart__toggle {
+    position: fixed;
+    top: var(--checkout-toggle-top);
+    right: 0;
+    z-index: 900;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .2rem;
+    padding: .6rem .9rem .5rem;
+    border: 0;
+    border-radius: var(--checkout-radius) 0 0 var(--checkout-radius);
+    background: var(--checkout-accent);
+    color: var(--checkout-accent-contrast);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .2);
+    cursor: pointer;
+}
+
+.checkout-cart__toggle[hidden] {
+    display: none;
+}
+
+.checkout-cart__toggle .checkout-icon {
+    width: 2rem;
+    height: 2rem;
+}
+
+.checkout-cart__count {
+    display: block;
+    min-width: 1.5em;
+    padding: .1em .35em;
+    border-radius: 1em;
+    background: var(--checkout-accent-contrast);
+    color: var(--checkout-accent);
+    font-size: .8rem;
+    font-weight: 700;
+    line-height: 1.3;
+    text-align: center;
+}
+
+/* Cart link for the navigation */
+.checkout-cart-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: .4em;
+    color: inherit;
+    text-decoration: none;
+}
+
+.checkout-cart-link__count {
+    min-width: 1.5em;
+    padding: .1em .35em;
+    border-radius: 1em;
+    background: var(--checkout-accent);
+    color: var(--checkout-accent-contrast);
+    font-size: .75rem;
+    font-weight: 700;
+    line-height: 1.3;
+    text-align: center;
+}
+
+.checkout-cart-link__count[hidden] {
+    display: none;
+}
+
+/* Drawer */
+.checkout-cart__panel {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: var(--checkout-drawer-width);
+    max-width: 100vw;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 1.5rem;
+    border: 0;
+    background: var(--checkout-surface);
+    color: var(--checkout-text);
+    font-family: var(--checkout-font);
+    box-shadow: -4px 0 24px rgba(0, 0, 0, .15);
+    overflow-y: auto;
+}
+
+.checkout-cart__panel[open] {
+    animation: checkout-slide-in .2s ease-out;
+}
+
+.checkout-cart__panel::backdrop {
+    background: rgba(0, 0, 0, .35);
+}
+
+@keyframes checkout-slide-in {
+    from {
+        transform: translateX(100%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .checkout-cart__panel[open] {
+        animation: none;
+    }
+}
+
+html.checkout-cart-open {
+    overflow: hidden;
+}
+
+.checkout-cart__header {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    margin-bottom: 1.25rem;
+    color: var(--checkout-accent);
+}
+
+.checkout-cart__title {
+    flex: 1;
+    margin: 0;
+    font-size: 1.25rem;
+}
+
+.checkout-cart__close {
+    display: flex;
+    padding: .25rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+
+/* Lines (drawer and cart page) */
+.checkout-lines {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.checkout-line {
+    display: flex;
+    gap: 1rem;
+    padding: 1rem 0;
+    border-bottom: 1px solid var(--checkout-border);
+}
+
+.checkout-line__image {
+    flex: none;
+    width: 60px;
+}
+
+.checkout-line__image img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
+.checkout-line__body {
+    flex: 1;
+    min-width: 0;
+}
+
+.checkout-line__title {
+    margin: 0 0 .75rem;
+    font-weight: 700;
+}
+
+.checkout-line__title a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.checkout-line__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.checkout-line__quantity label {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    font-size: .875em;
+    font-weight: 700;
+}
+
+.checkout-line__price {
+    color: var(--checkout-accent);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.checkout-line__remove {
+    margin-top: .5rem;
+}
+
+.checkout-js [data-checkout-noscript] {
+    display: none;
+}
+
+.checkout-summary {
+    display: flex;
+    gap: 2rem;
+    margin: 1.5rem 0;
+    font-weight: 700;
+}
+
+.checkout-summary strong {
+    color: var(--checkout-accent);
+}
+
+.checkout-actions {
+    display: flex;
+    gap: 1rem;
+}
+
+[data-checkout-cartpage] [data-checkout-hide-on-cartpage] {
+    display: none;
+}
+
+.checkout-empty {
+    color: var(--checkout-muted);
+}
+
+.checkout-message {
+    margin: 0 0 1rem;
+    padding: .6rem .8rem;
+    border-left: 4px solid var(--checkout-danger);
+    background: #fdf0ef;
+}
+
+.checkout-message[hidden] {
+    display: none;
+}
+
+/* Cart page */
+.checkout-page {
+    max-width: 960px;
+    margin: 0 auto;
+}
+
+.checkout-page .checkout-line__image {
+    width: 90px;
+}

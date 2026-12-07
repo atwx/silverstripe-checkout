@@ -2,6 +2,7 @@
 
 namespace Atwx\Checkout\Model;
 
+use Atwx\Checkout\Service\OrderService;
 use SilverStripe\ORM\DataObject;
 
 /**
@@ -12,6 +13,11 @@ use SilverStripe\ORM\DataObject;
  * @property int    $Quantity
  * @property float  $PriceSnapshot
  * @property string $TitleSnapshot
+ * @property int    $OrderID
+ * @property int    $PurchasableID
+ * @property string $PurchasableClass
+ * @method Order Order()
+ * @method DataObject Purchasable()
  */
 class OrderItem extends DataObject
 {
@@ -47,5 +53,39 @@ class OrderItem extends DataObject
     public function getSubtotal(): float
     {
         return (float) $this->PriceSnapshot * (int) $this->Quantity;
+    }
+
+    public function PriceFormatted(): string
+    {
+        return OrderService::formatAmount((float) $this->PriceSnapshot, $this->Order()->Currency ?: null);
+    }
+
+    public function SubtotalFormatted(): string
+    {
+        return OrderService::formatAmount($this->getSubtotal(), $this->Order()->Currency ?: null);
+    }
+
+    /** The live purchasable, or null if it no longer exists. */
+    public function getLivePurchasable(): ?DataObject
+    {
+        if (!$this->PurchasableID || !$this->PurchasableClass) {
+            return null;
+        }
+        $purchasable = $this->Purchasable();
+        return $purchasable && $purchasable->exists() ? $purchasable : null;
+    }
+
+    /** Link to the purchasable's detail page, if it has one. */
+    public function PurchasableLink(): ?string
+    {
+        $purchasable = $this->getLivePurchasable();
+        return $purchasable && $purchasable->hasMethod('Link') ? $purchasable->Link() : null;
+    }
+
+    /** Image of the purchasable for cart listings, see PurchasableExtension::CartImage(). */
+    public function CartImage()
+    {
+        $purchasable = $this->getLivePurchasable();
+        return $purchasable && $purchasable->hasMethod('CartImage') ? $purchasable->CartImage() : null;
     }
 }

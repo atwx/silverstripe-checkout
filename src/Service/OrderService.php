@@ -4,6 +4,7 @@ namespace Atwx\Checkout\Service;
 
 use Atwx\Checkout\Model\Order;
 use Atwx\Checkout\Model\OrderItem;
+use InvalidArgumentException;
 use NumberFormatter;
 use SilverStripe\Core\Config\Configurable;
 use SilverStripe\Core\Injector\Injectable;
@@ -12,7 +13,8 @@ use SilverStripe\ORM\FieldType\DBDatetime;
 use SilverStripe\i18n\i18n;
 
 /**
- * Creates orders from purchasables and assigns human-readable order numbers.
+ * Creates orders from purchasables or carts and assigns human-readable order numbers.
+ * Fires onOrderPlaced on the order once it is placed (has a number, is pending).
  */
 class OrderService
 {
@@ -50,10 +52,7 @@ class OrderService
             $item = OrderItem::create();
             $item->OrderID = $order->ID;
             $item->Quantity = $qty;
-            $item->PriceSnapshot = (float) $purchasable->Price;
-            $item->TitleSnapshot = $purchasable->hasMethod('getPurchasableTitle')
-                ? $purchasable->getPurchasableTitle()
-                : (string) $purchasable->getTitle();
+            $this->snapshot($item, $purchasable);
             $item->PurchasableID = $purchasable->ID;
             $item->PurchasableClass = $purchasable->ClassName;
             $item->write();
@@ -62,8 +61,52 @@ class OrderService
 
         $order->TotalAmount = $total;
         $order->write();
+        $order->extend('onOrderPlaced');
 
         return $order;
+    }
+
+    /**
+     * Turn a cart into a placed order: refresh the item snapshots one last time,
+     * store the customer, assign the order number and move it to 'pending'.
+     * Payment (or the invoice gateway) takes it from there.
+     *
+     * @param array<string, mixed> $customerData Email, Name (+ optional MemberID)
+     */
+    public function placeCart(Order $cart, array $customerData): Order
+    {
+        if (!$cart->isCart()) {
+            throw new InvalidArgumentException('Only an order in status "cart" can be placed.');
+        }
+        CartService::singleton()->recalculate($cart);
+        if (!$cart->Items()->exists()) {
+            throw new InvalidArgumentException('An empty cart cannot be placed.');
+        }
+
+        $cart->CustomerEmail = $customerData['Email'] ?? $cart->CustomerEmail;
+        $cart->CustomerName = $customerData['Name'] ?? $cart->CustomerName;
+        if (!empty($customerData['MemberID'])) {
+            $cart->MemberID = (int) $customerData['MemberID'];
+        }
+        $cart->Currency = $cart->Currency ?: self::config()->get('currency');
+        $cart->PlacedAt = DBDatetime::now()->Rfc2822();
+        $cart->OrderNumber = $this->generateOrderNumber();
+        $cart->Status = 'pending';
+        $cart->write();
+        $cart->extend('onOrderPlaced');
+
+        return $cart;
+    }
+
+    /**
+     * Copy the purchasable's current title and price onto an item (not written).
+     */
+    public function snapshot(OrderItem $item, DataObject $purchasable): void
+    {
+        $item->PriceSnapshot = (float) $purchasable->Price;
+        $item->TitleSnapshot = $purchasable->hasMethod('getPurchasableTitle')
+            ? $purchasable->getPurchasableTitle()
+            : (string) $purchasable->getTitle();
     }
 
     /**
@@ -81,8 +124,9 @@ class OrderService
     public function generateOrderNumber(): string
     {
         $year = (int) DBDatetime::now()->Year();
+        // Carts have no PlacedAt, so they do not consume order numbers.
         $seq = Order::get()
-            ->filter(['Created:GreaterThanOrEqual' => $year . '-01-01 00:00:00'])
+            ->filter(['PlacedAt:GreaterThanOrEqual' => $year . '-01-01 00:00:00'])
             ->count() + 1;
 
         $format = self::config()->get('order_number_format');

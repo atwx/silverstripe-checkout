@@ -11,7 +11,7 @@ payment — that stays in your application, wired up through extensions and hook
 ## Requirements
 
 - PHP 8.3+
-- Silverstripe 6
+- Silverstripe 6 with silverstripe/cms (the cart page is a page type)
 - `mollie/mollie-api-php` (pulled in automatically; only needed if you use the Mollie gateway)
 
 ## Installation
@@ -67,6 +67,98 @@ $result  = PaymentService::singleton()->begin($order, $gateway);
 if ($result->isRedirect()) {
     return $controller->redirect($result->redirectUrl);  // hosted gateway checkout
 }
+```
+
+## Cart
+
+A cart is an `Order` in status `cart`. `Atwx\Checkout\Service\CartService` keeps its ID in the
+session; for a logged-in member the cart is also linked to the member (so it follows them across
+devices), and a guest cart is adopted — or merged into the member's existing cart — on login.
+While in the cart, item titles and prices follow the purchasables (`recalculate()`; items that are
+gone or no longer purchasable drop out). `OrderService::placeCart($cart, $customerData)` freezes
+the snapshots, assigns the order number (carts never consume one) and moves the order to `pending`.
+
+```php
+$cartService = CartService::singleton();
+$cartService->add($product, 2);          // creates the cart if needed
+$cart = $cartService->current();         // null if the visitor has none (never starts a session)
+$order = OrderService::singleton()->placeCart($cart, ['Email' => $email, 'Name' => $name]);
+$cartService->forget();
+```
+
+Purchasables must be viewable by the visitor (`canView()`), or the cart endpoints treat them as
+not found.
+
+### Templates and front end
+
+| In your template | Renders |
+|---|---|
+| `$AddToCartForm` / `$AddToCartForm(1)` | on a purchasable: add-to-cart button, optionally with quantity field |
+| `$CartLink` | cart icon with item count for the navigation (link to the cart page) |
+| `$CartDrawer` | the cart drawer, opened by `$CartLink` (put it once in `Page.ss`) |
+| `$CartDrawer('floating')` | the same plus a floating cart button at the right edge, shown once the cart has items |
+
+`$CartDrawer` requires `client/dist/cart.js` and `cart.css` (plain files, no build step). The
+script posts the forms in the background and swaps in the server-rendered cart
+(`Atwx/Checkout/Includes/CartContents.ss`), so themes only override templates. Without
+JavaScript every form posts normally and redirects back. The drawer markup is the same for every
+visitor and its content is fetched from `checkout/cart/json` only if the `checkout_cart` cookie
+(item count, readable by scripts) is set — pages stay cacheable.
+
+Theme the default styles with custom properties (`--checkout-accent`, `--checkout-radius`,
+`--checkout-drawer-width`, … see the top of `cart.css`) or override the templates in
+`templates/Atwx/Checkout/Includes/`.
+
+### Cart page
+
+`Atwx\Checkout\Page\CartPage` is a page type: the full cart, as no-JS and mobile fallback.
+One is created on `dev/build` (`create_default_page: false` to switch off). The button to the
+next step appears once an extension sets the link:
+
+```php
+public function updateCheckoutLink(?string &$link): void { $link = CheckoutPage::find()?->Link(); }
+```
+
+### Cart endpoints
+
+| Route | Purpose |
+|-------|---------|
+| `GET checkout/cart/json` | cart state + rendered drawer content |
+| `POST checkout/cart/add` | `PurchasableClass`, `PurchasableID`, `Quantity` |
+| `POST checkout/cart/update` | `ItemID`, `Quantity` (0 removes) |
+| `POST checkout/cart/remove` | `ItemID` |
+
+POSTs need the `SecurityID` token and answer JSON to script requests (`Accept: application/json`),
+otherwise they redirect back (`BackURL` or referer, on-site only).
+
+### Configuration and hooks
+
+```yaml
+Atwx\Checkout\Service\CartService:
+  max_quantity: 99
+Atwx\Checkout\Task\PruneCartsTask:   # sake tasks:checkout-prune-carts, run daily
+  guest_cart_lifetime_days: 30
+  member_cart_lifetime_days: 180
+```
+
+Hooks: `updateCanAddToCart(&$can, $quantity, $cart)` on the purchasable (e.g. stock),
+`onCartCreated`, `onCartChanged`, `updateCartTotal(&$total)` and `onOrderPlaced` on the order.
+
+## Processing status
+
+Next to the lifecycle `Status` (driven by payments, read-only in the CMS) an order has a
+`ProcessingStatus` for the shop staff. It is set to `default_processing_status` when the order
+completes and fires `onProcessingStatusChange($old, $new)` when staff change it. The list is
+configurable — give the full list, it replaces the default (`new`, `processing`, `shipped`,
+`cancelled`):
+
+```yaml
+Atwx\Checkout\Model\Order:
+  default_processing_status: 'new'
+  processing_statuses:
+    new: 'Neu'
+    processing: 'In Bearbeitung'
+    shipped: 'Versandt'
 ```
 
 ## Routes
@@ -184,13 +276,14 @@ Notes:
 
 ## Implemented vs. planned
 
-**Implemented (MVP):** Order / OrderItem / Payment models, `PurchasableExtension`, gateway
-interface + registry, Mollie + Mock gateways, `OrderService` (direct orders) + `PaymentService`
-(begin + idempotent reconcile), checkout return + webhook controllers, per-order return URLs,
-order/payment hooks, `CheckoutAdmin`, minimal overridable templates, PHPUnit regression suite.
+**Implemented:** Order / OrderItem / Payment models, `PurchasableExtension`, gateway
+interface + registry, Mollie + Mock gateways, `OrderService` (direct orders, placing carts) +
+`PaymentService` (begin + idempotent reconcile), checkout return + webhook controllers, per-order
+return URLs, order/payment hooks, cart (order in status `cart`, session + member carts, merge on
+login), cart endpoints, `CartPage`, cart drawer / cart link / add-to-cart templates with script and
+styles, configurable processing status, cart pruning task, `CheckoutAdmin`, PHPUnit suite.
 
-**Not yet implemented:** Cart / CartItem + `CartService`, Invoice gateway, refund flows from the
-CMS, abandoned-cart hooks, the `ContentController` cart extension + cart JSON endpoints, the
-`/checkout/start` self-serve checkout form. Stripe / PayPal / coupons are
-intended as separate add-on packages. See `_concept/silverstripe-checkout.md` for the full design.
-```
+**Not yet implemented:** checkout page (addresses, terms, order confirmation mails), invoice
+gateway, customer accounts, order adjustments (shipping by weight, discount codes, group
+discounts), stock, refund flows from the CMS. A demo project lives in
+[atwx/silverstripe-checkout-demo](https://github.com/atwx/silverstripe-checkout-demo).

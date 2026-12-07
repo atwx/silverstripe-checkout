@@ -17,12 +17,20 @@ class OrderHookSpyExtension extends Extension implements TestOnly
     public static int $completedCount = 0;
     public static int $cancelledCount = 0;
     public static int $refundedCount = 0;
+    /** @var array<int, array{0: ?string, 1: string}> */
+    public static array $processingChanges = [];
 
     public static function reset(): void
     {
         self::$completedCount = 0;
         self::$cancelledCount = 0;
         self::$refundedCount = 0;
+        self::$processingChanges = [];
+    }
+
+    public function onProcessingStatusChange(?string $old, string $new): void
+    {
+        self::$processingChanges[] = [$old, $new];
     }
 
     public function onOrderCompleted(): void

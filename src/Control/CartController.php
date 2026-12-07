@@ -1,0 +1,199 @@
+<?php
+
+namespace Atwx\Checkout\Control;
+
+use Atwx\Checkout\Extension\PurchasableExtension;
+use Atwx\Checkout\Model\Order;
+use Atwx\Checkout\Page\CartPage;
+use Atwx\Checkout\Service\CartService;
+use InvalidArgumentException;
+use SilverStripe\Control\Controller;
+use SilverStripe\Control\Director;
+use SilverStripe\Control\HTTPRequest;
+use SilverStripe\Control\HTTPResponse;
+use SilverStripe\Core\ClassInfo;
+use SilverStripe\Model\ArrayData;
+use SilverStripe\ORM\DataObject;
+use SilverStripe\Security\SecurityToken;
+
+/**
+ * Cart endpoints. Every POST answers JSON for script requests (Accept:
+ * application/json or X-Requested-With) and redirects back otherwise, so the
+ * same forms work with and without JavaScript.
+ *
+ *   GET  /checkout/cart/json     cart state + rendered drawer content
+ *   POST /checkout/cart/add      PurchasableClass, PurchasableID, Quantity
+ *   POST /checkout/cart/update   ItemID, Quantity (0 removes)
+ *   POST /checkout/cart/remove   ItemID
+ *
+ * All POSTs require the SecurityID token.
+ */
+class CartController extends Controller
+{
+    private static string $url_segment = 'checkout/cart';
+
+    private static array $allowed_actions = [
+        'json',
+        'add',
+        'update',
+        'remove',
+    ];
+
+    public function index(HTTPRequest $request): HTTPResponse
+    {
+        $page = CartPage::find();
+        return $this->redirect($page ? $page->Link() : '/');
+    }
+
+    public function json(HTTPRequest $request): HTTPResponse
+    {
+        return $this->jsonResponse();
+    }
+
+    public function add(HTTPRequest $request): HTTPResponse
+    {
+        if ($error = $this->guard($request)) {
+            return $error;
+        }
+        $purchasable = $this->findPurchasable(
+            (string) $request->postVar('PurchasableClass'),
+            (int) $request->postVar('PurchasableID')
+        );
+        if (!$purchasable) {
+            return $this->respond($request, 404, _t(self::class . '.NotFound', 'Artikel nicht gefunden.'));
+        }
+        try {
+            CartService::singleton()->add($purchasable, max(1, (int) ($request->postVar('Quantity') ?: 1)));
+        } catch (InvalidArgumentException $e) {
+            return $this->respond($request, 400, $e->getMessage());
+        }
+        return $this->respond($request, 200, null, true);
+    }
+
+    public function update(HTTPRequest $request): HTTPResponse
+    {
+        if ($error = $this->guard($request)) {
+            return $error;
+        }
+        try {
+            CartService::singleton()->setQuantity(
+                (int) $request->postVar('ItemID'),
+                (int) $request->postVar('Quantity')
+            );
+        } catch (InvalidArgumentException $e) {
+            return $this->respond($request, 400, $e->getMessage());
+        }
+        return $this->respond($request, 200);
+    }
+
+    public function remove(HTTPRequest $request): HTTPResponse
+    {
+        if ($error = $this->guard($request)) {
+            return $error;
+        }
+        CartService::singleton()->remove((int) $request->postVar('ItemID'));
+        return $this->respond($request, 200);
+    }
+
+    public function Link($action = null): string
+    {
+        return Controller::join_links('/', static::config()->get('url_segment'), $action);
+    }
+
+    /**
+     * Cart state for scripts. 'html' is the rendered drawer content
+     * (Atwx/Checkout/Includes/CartContents), so themes only override templates.
+     *
+     * @return array<string, mixed>
+     */
+    public function cartData(?Order $cart, ?string $message = null): array
+    {
+        $items = [];
+        if ($cart) {
+            foreach ($cart->Items() as $item) {
+                $items[] = [
+                    'id' => $item->ID,
+                    'title' => $item->TitleSnapshot,
+                    'quantity' => (int) $item->Quantity,
+                    'price' => (float) $item->PriceSnapshot,
+                    'subtotal' => $item->getSubtotal(),
+                    'link' => $item->PurchasableLink(),
+                ];
+            }
+        }
+        return [
+            'count' => $cart ? $cart->getItemCount() : 0,
+            'total' => $cart ? (float) $cart->TotalAmount : 0.0,
+            'totalFormatted' => $cart?->TotalFormatted(),
+            'items' => $items,
+            'message' => $message,
+            'html' => (string) ArrayData::create([
+                'Cart' => $cart,
+                'CartPage' => CartPage::find(),
+            ])->renderWith('Atwx/Checkout/Includes/CartContents'),
+        ];
+    }
+
+    private function guard(HTTPRequest $request): ?HTTPResponse
+    {
+        if (!$request->isPOST()) {
+            return HTTPResponse::create('Method not allowed', 405)->addHeader('Allow', 'POST');
+        }
+        if (!SecurityToken::inst()->checkRequest($request)) {
+            return $this->respond(
+                $request,
+                400,
+                _t(self::class . '.InvalidToken', 'Die Sitzung ist abgelaufen. Bitte laden Sie die Seite neu.')
+            );
+        }
+        return null;
+    }
+
+    /**
+     * Only DataObjects carrying PurchasableExtension may be addressed, so the
+     * class name from the request cannot reach arbitrary records.
+     */
+    private function findPurchasable(string $class, int $id): ?DataObject
+    {
+        if (!$id || !$class || !ClassInfo::exists($class) || !is_subclass_of($class, DataObject::class)) {
+            return null;
+        }
+        $class = ClassInfo::class_name($class);
+        if (!DataObject::singleton($class)->hasExtension(PurchasableExtension::class)) {
+            return null;
+        }
+        $record = DataObject::get_by_id($class, $id);
+        return $record && $record->canView() ? $record : null;
+    }
+
+    private function respond(HTTPRequest $request, int $status, ?string $message = null, bool $added = false): HTTPResponse
+    {
+        if ($this->wantsJson($request)) {
+            $data = $this->cartData(CartService::singleton()->current(), $message);
+            $data['added'] = $added;
+            return $this->jsonResponse($data, $status);
+        }
+        if ($status >= 400) {
+            $request->getSession()->set('Atwx\Checkout.CartMessage', $message);
+        }
+        $page = CartPage::find();
+        $back = $request->postVar('BackURL') ?: $request->getHeader('Referer');
+        if ($added && $page && CartPage::config()->get('redirect_after_add')) {
+            $back = $page->Link();
+        }
+        return $this->redirect($back && Director::is_site_url($back) ? $back : ($page ? $page->Link() : '/'));
+    }
+
+    private function jsonResponse(?array $data = null, int $status = 200): HTTPResponse
+    {
+        $data ??= $this->cartData(CartService::singleton()->current());
+        return HTTPResponse::create(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $status)
+            ->addHeader('Content-Type', 'application/json; charset=utf-8')
+            ->addHeader('Cache-Control', 'no-store');
+    }
+
+    private function wantsJson(HTTPRequest $request): bool
+    {
+        return $request->isAjax() || str_contains((string) $request->getHeader('Accept'), 'application/json');
+    }
+}
