@@ -115,7 +115,8 @@ class Order extends DataObject
         'CustomerEmail' => 'E-Mail',
         'Status' => 'Status',
         'ProcessingStatusLabel' => 'Processing',
-        'TotalAmount' => 'Total',
+        // Formatted for the locale; DBCurrency's Nice() is always "$1,000.00".
+        'TotalFormatted' => 'Total',
     ];
 
     private static array $searchable_fields = [

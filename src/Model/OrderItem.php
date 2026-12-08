@@ -41,7 +41,7 @@ class OrderItem extends DataObject
     private static array $summary_fields = [
         'TitleSnapshot' => 'Item',
         'Quantity' => 'Qty',
-        'PriceSnapshot' => 'Price',
+        'PriceFormatted' => 'Price',
     ];
 
     public function getTitle(): string

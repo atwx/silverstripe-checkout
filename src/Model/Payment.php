@@ -2,6 +2,7 @@
 
 namespace Atwx\Checkout\Model;
 
+use Atwx\Checkout\Service\OrderService;
 use SilverStripe\ORM\DataObject;
 
 /**
@@ -44,12 +45,17 @@ class Payment extends DataObject
         'GatewayCode' => 'Gateway',
         'GatewayPaymentID' => 'Gateway ID',
         'Status' => 'Status',
-        'Amount' => 'Amount',
+        'AmountFormatted' => 'Amount',
     ];
 
     private static array $indexes = [
         'GatewayPaymentID' => true,
     ];
+
+    public function AmountFormatted(): string
+    {
+        return OrderService::formatAmount((float) $this->Amount, $this->Currency ?: null);
+    }
 
     /** Short human-readable description handed to the provider. */
     public function getPaymentDescription(): string

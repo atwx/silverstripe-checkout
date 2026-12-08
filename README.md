@@ -537,7 +537,15 @@ retries.
 
 `OrderService::formatAmount($amount, $currency = null)` formats in the configured currency for
 the current locale (e.g. `25,00 €` for `de_DE`); `PriceFormatted()` and `Order::TotalFormatted()`
-use it.
+use it, also in the CMS lists.
+
+Price fields in CMS forms (`CurrencyField`) show Silverstripe's own currency symbol, `$` by
+default; set it in the project:
+
+```yaml
+SilverStripe\ORM\FieldType\DBCurrency:
+  currency_symbol: '€'
+```
 
 ## CMS
 
