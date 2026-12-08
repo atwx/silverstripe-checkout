@@ -4,7 +4,7 @@
         <% loop $Cart.Items %>
             <li class="checkout-line">
                 <div class="checkout-line__image">
-                    <% if $CartImage %>$CartImage.FitMax(120, 160)<% end_if %>
+                    <% if $CartImage %>$CartImage.FitMax(120, 160)<% else %><span class="checkout-line__placeholder" aria-hidden="true"></span><% end_if %>
                 </div>
                 <div class="checkout-line__body">
                     <p class="checkout-line__title">

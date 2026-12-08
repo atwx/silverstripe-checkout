@@ -262,6 +262,14 @@ html.checkout-cart-open {
     width: 60px;
 }
 
+/* Items without an image keep the column, with a neutral cover-shaped box. */
+.checkout-line__placeholder {
+    display: block;
+    aspect-ratio: 3 / 4;
+    border-radius: 2px;
+    background: var(--checkout-placeholder, #e4e4e4);
+}
+
 .checkout-line__image img {
     display: block;
     max-width: 100%;
