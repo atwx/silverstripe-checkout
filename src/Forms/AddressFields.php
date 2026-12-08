@@ -3,6 +3,7 @@
 namespace Atwx\Checkout\Forms;
 
 use Atwx\Checkout\Model\Address;
+use SilverStripe\Core\Validation\ValidationResult;
 use SilverStripe\Forms\DropdownField;
 use SilverStripe\Forms\FormField;
 use SilverStripe\Forms\HiddenField;
@@ -57,5 +58,14 @@ class AddressFields
     public static function required(string $prefix): array
     {
         return array_map(fn ($name) => $prefix . $name, Address::REQUIRED_FIELDS);
+    }
+
+    /** Field error if the address's country is not among Address.allowed_countries. */
+    public static function validateCountry(array $data, string $prefix, ValidationResult $result): void
+    {
+        $country = (string) ($data[$prefix . 'Country'] ?? '');
+        if ($country !== '' && !array_key_exists($country, Address::countryOptions())) {
+            $result->addFieldError($prefix . 'Country', _t(self::class . '.CountryNotAllowed', 'In dieses Land liefern wir nicht.'));
+        }
     }
 }

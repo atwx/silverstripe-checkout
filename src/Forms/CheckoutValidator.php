@@ -2,65 +2,66 @@
 
 namespace Atwx\Checkout\Forms;
 
-use Atwx\Checkout\Model\Address;
+use Atwx\Checkout\Component\CheckoutComponent;
+use Atwx\Checkout\Component\CheckoutContext;
+use SilverStripe\Core\Validation\ValidationResult;
 use SilverStripe\Forms\Validation\RequiredFieldsValidator;
-use SilverStripe\Security\Member;
 
 /**
- * Validator of the checkout form: the required fields, plus the shipping
- * address (required only when "deliver elsewhere" is ticked), the password
- * and a free e-mail address when an account is to be created, and the allowed
- * countries. Runs in one pass, so all errors show at once.
+ * Validator of the checkout form, the one place where a submission is
+ * checked: the required fields of all components (which may depend on the
+ * submission, e.g. the shipping address), then each component's own checks.
+ * Runs in one pass, so all errors show at once.
  */
 class CheckoutValidator extends RequiredFieldsValidator
 {
+    /** @var CheckoutComponent[] */
+    private array $components = [];
+
+    private ?CheckoutContext $context = null;
+
+    /**
+     * @param CheckoutComponent[] $components
+     * @param string[] $required further required fields (updateCheckoutRequiredFields)
+     */
+    public static function forComponents(array $components, CheckoutContext $context, array $required = []): static
+    {
+        $static = $required;
+        foreach ($components as $component) {
+            $static = array_merge($static, $component->requiredFields($context));
+        }
+        $validator = static::create(array_values(array_unique($static)));
+        $validator->components = $components;
+        $validator->context = $context;
+        return $validator;
+    }
+
     public function php($data)
     {
-        $valid = parent::php($data);
-
-        if (!empty($data['SeparateShipping'])) {
-            foreach (Address::REQUIRED_FIELDS as $name) {
-                if (trim((string) ($data['Shipping' . $name] ?? '')) === '') {
-                    $field = $this->form->Fields()->dataFieldByName('Shipping' . $name);
-                    $message = _t(
-                        'SilverStripe\\Forms\\Form.FIELDISREQUIRED',
-                        '{name} is required',
-                        ['name' => '"' . strip_tags((string) ($field?->Title() ?: $name)) . '"']
-                    );
-                    $this->validationError('Shipping' . $name, $message, 'required');
-                    $valid = false;
+        if ($this->context) {
+            foreach ($this->components as $component) {
+                foreach ($component->requiredFields($this->context, $data) as $name) {
+                    $this->addRequiredField($name);
                 }
             }
         }
-
-        if (!empty($data['CreateAccount']) && $this->form->Fields()->dataFieldByName('Password')) {
-            $password = $data['Password'] ?? '';
-            if (is_array($password)) {
-                $password = $password['_Password'] ?? '';
-            }
-            if ((string) $password === '') {
-                $this->validationError('Password', _t(self::class . '.PasswordRequired', 'Bitte wählen Sie ein Passwort für Ihr Kundenkonto.'), 'required');
-                $valid = false;
-            }
-            $email = trim((string) ($data['Email'] ?? ''));
-            if ($email !== '' && Member::get()->filter('Email', $email)->exists()) {
-                $this->validationError('Email', _t(
-                    self::class . '.EmailTaken',
-                    'Mit dieser E-Mail-Adresse gibt es schon ein Kundenkonto. Bitte melden Sie sich an oder bestellen Sie ohne Kundenkonto.'
-                ));
-                $valid = false;
-            }
+        $valid = parent::php($data);
+        if (!$this->context) {
+            return $valid;
         }
 
-        $allowed = array_keys(Address::countryOptions());
-        foreach (['Billing', 'Shipping'] as $prefix) {
-            $country = (string) ($data[$prefix . 'Country'] ?? '');
-            if ($country !== '' && !in_array($country, $allowed, true)) {
-                $this->validationError($prefix . 'Country', _t(self::class . '.CountryNotAllowed', 'In dieses Land liefern wir nicht.'));
-                $valid = false;
-            }
+        $result = ValidationResult::create();
+        foreach ($this->components as $component) {
+            $component->validate($data, $this->context, $result);
         }
-
+        foreach ($result->getMessages() as $message) {
+            if (!empty($message['fieldName'])) {
+                $this->validationError($message['fieldName'], $message['message'], $message['messageType'] ?? 'validation');
+            } else {
+                $this->getResult()->addError($message['message']);
+            }
+            $valid = false;
+        }
         return $valid;
     }
 }

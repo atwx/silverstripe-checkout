@@ -475,7 +475,8 @@ html.checkout-cart-open {
     border: 0;
 }
 
-.checkout-form fieldset > h2:first-child {
+.checkout-form fieldset > h2:first-child,
+.checkout-form fieldset > .checkout-component:first-child > h2:first-child {
     margin-top: 0;
 }
 

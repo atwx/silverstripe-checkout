@@ -193,6 +193,89 @@ next to it. It is built like the cart page — a trait plus an optional page typ
 The bodies are includes you can reuse or override: `CheckoutPageContent`, `OrderSummary`,
 `CheckoutThanksContent`, `CheckoutCancelledContent`.
 
+### Checkout components
+
+The form is not hard-wired: it is assembled from **checkout components**, each responsible for
+one part — its fields, which of them are required, further checks, and what it stores on the
+order. The form, its validator and `CheckoutService::placeOrder()` all run through the same
+components, so a project changes the checkout in one place:
+
+| Name | Class | Fields |
+|---|---|---|
+| `contact` (10) | `ContactComponent` | `Email`, `Phone` |
+| `billing` (20) | `BillingAddressComponent` | `Billing<Field>` (see `Address::FORM_FIELDS`) |
+| `shipping` (30) | `ShippingAddressComponent` | `SeparateShipping`, `Shipping<Field>` |
+| `account` (40) | `AccountComponent` | `CreateAccount`, `Password` (guests only) |
+| `payment` (50) | `PaymentMethodComponent` | `PaymentMethod` |
+| `note` (60) | `NoteComponent` | `Note` |
+| `terms` (70) | `TermsComponent` | `AcceptTerms` |
+| `privacy` (80) | `PrivacyComponent` | `AcceptPrivacy` (if `privacy_confirmation`) |
+
+```yaml
+Atwx\Checkout\Component\CheckoutComponents:
+  components:
+    shipping: null                                                # switch one off
+    billing: App\Checkout\BillingWithVatIdComponent               # replace one (keeps its sort)
+    reference: { class: App\Checkout\ReferenceComponent, sort: 25 }  # add one
+    note: { sort: 15 }                                            # move one
+```
+
+A component extends `Atwx\Checkout\Component\CheckoutComponent`:
+
+```php
+class ReferenceComponent extends CheckoutComponent
+{
+    public function getHeading(CheckoutContext $context): ?string { return 'Bestellreferenz'; }
+
+    protected function getFields(CheckoutContext $context): array
+    {
+        return [TextField::create('OrderReference', 'Ihre Bestellnummer')];
+    }
+
+    // May depend on the submission, e.g. only when a checkbox is ticked.
+    protected function getRequiredFields(CheckoutContext $context, array $data): array
+    {
+        return ['OrderReference'];
+    }
+
+    protected function validateData(array $data, CheckoutContext $context, ValidationResult $result): void
+    {
+        if (!preg_match('/^PO-\d+$/', self::value($data, 'OrderReference'))) {
+            $result->addFieldError('OrderReference', 'Bitte im Format PO-1234 angeben.');
+        }
+    }
+
+    // Inside the transaction that places the order; throw a ValidationException to refuse it.
+    protected function applyData(Order $cart, array $data, CheckoutContext $context): void
+    {
+        $cart->PurchaseOrderReference = self::value($data, 'OrderReference');
+    }
+}
+```
+
+Further: `isActive($context)` (e.g. only for guests), `afterPlaced($order, $data, $context)` (after
+placement, before payment), `filterSessionData($data)` (what may be kept in the session to refill
+the form after an error, e.g. no passwords). Each group of fields is wrapped in a
+`<div class="checkout-component checkout-component--<name>">` for styling.
+
+Design notes, compared to silvershop's checkout components:
+
+- The list is **configuration** (add, replace, move, remove in YAML), not a config class built in
+  PHP that has to be subclassed.
+- **No field-name prefixing**: components use plain names of their own, so templates, CSS and JS
+  see `BillingCity`, not a generated class-based prefix.
+- **One validation pass**: the form validator asks the components for their required fields
+  (with the submitted data, so conditional fields work) and their checks; all errors show at once.
+- **Placement is one transaction**: all components write their part and the cart becomes an order
+  together; a refusal anywhere (stock, an account that cannot be created, a component's veto)
+  rolls everything back, no half-created customer account.
+- **No globals in components**: cart, customer, request and checkout link come in a
+  `CheckoutContext`, so components run without a request (custom checkouts, APIs, tests).
+- Hooks everywhere: on each component `updateFields`, `updateRequiredFields`, `updateValidation`,
+  `onApply`, `onAfterPlaced` (adjust a module component with an Extension instead of a subclass);
+  on `CheckoutService` `onBeforePlaceOrder` / `onAfterPlaceOrder`; on the controller
+  `updateCheckoutComponents(&$components, $context)` for one checkout only.
+
 Placing an order (`CheckoutService::placeOrder()`) copies the addresses onto the order
 (`BillingAddress`, `ShippingAddress` — empty when it equals the billing address), assigns the
 order number, removes the cart from the session and starts the payment. The order is refused when
@@ -214,11 +297,12 @@ Atwx\Checkout\Service\CheckoutLinks:
   privacy_url: '/datenschutz'
 ```
 
-With "Kundenkonto anlegen" ticked, a guest chooses a password; the account is created (name from
-the billing address, e-mail must not be in use yet), the customer is logged in and the order is
-placed for the account, whose addresses are taken from the order.
+With "Kundenkonto anlegen" ticked, a guest chooses a password; the account is created in the
+placement transaction (name from the billing address, e-mail must not be in use yet), the order is
+placed for the account, whose addresses are taken from the order, and the customer is logged in.
 
-Hooks on the controller: `updateCheckoutForm($form)`, `updateCheckoutRequiredFields(&$fields)`.
+Hooks on the controller: `updateCheckoutComponents(&$components, $context)`,
+`updateCheckoutForm($form, $context)`, `updateCheckoutRequiredFields(&$fields)`.
 
 ### Order mails
 

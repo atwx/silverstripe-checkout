@@ -2,14 +2,17 @@
 
 namespace Atwx\Checkout\Service;
 
-use Atwx\Checkout\Model\Address;
+use Atwx\Checkout\Component\CheckoutComponents;
+use Atwx\Checkout\Component\CheckoutContext;
 use Atwx\Checkout\Model\Order;
 use Atwx\Checkout\Payment\GatewayRegistry;
 use InvalidArgumentException;
 use SilverStripe\Control\Controller;
 use SilverStripe\Control\Director;
 use SilverStripe\Core\Config\Configurable;
+use SilverStripe\Core\Extensible;
 use SilverStripe\Core\Injector\Injectable;
+use SilverStripe\ORM\DB;
 use SilverStripe\Security\Security;
 
 /**
@@ -20,6 +23,7 @@ class CheckoutService
 {
     use Injectable;
     use Configurable;
+    use Extensible;
 
     /**
      * Gateway codes offered in the checkout, in this order. Empty: only the
@@ -52,38 +56,51 @@ class CheckoutService
     /**
      * Place the cart as an order and start the payment.
      *
-     * $data uses the checkout form's field names: Email, Phone, Note,
-     * Billing<Field> and — with SeparateShipping — Shipping<Field> (see Address::FORM_FIELDS).
+     * $data uses the field names of the checkout components (see
+     * CheckoutComponents): Email, Phone, Note, Billing<Field>, SeparateShipping
+     * and Shipping<Field>, CreateAccount and Password, …
      * $checkoutLink is where the thanks/cancelled pages live (<link>/thanks/<token>).
+     *
+     * Each active component stores its part on the cart (apply()) inside one
+     * transaction with the placement, so a refused order (e.g. out of stock,
+     * account not creatable) leaves nothing behind. A component may throw a
+     * ValidationException. Hooks: onBeforePlaceOrder($cart, $data, $context)
+     * and onAfterPlaceOrder($order, $data, $context).
      *
      * @return string URL to send the customer to (payment provider or thanks page)
      */
-    public function placeOrder(Order $cart, array $data, string $paymentMethod, string $checkoutLink): string
-    {
+    public function placeOrder(
+        Order $cart,
+        array $data,
+        string $paymentMethod,
+        string $checkoutLink,
+        ?CheckoutContext $context = null
+    ): string {
         $this->assertOffered($paymentMethod);
+        $context ??= CheckoutContext::create($cart, Security::getCurrentUser(), null, $checkoutLink);
+        $components = CheckoutComponents::singleton()->active($context);
 
-        $billing = Address::fromData($data, 'Billing');
-        $billing->write();
-        $cart->BillingAddressID = $billing->ID;
-        if (!empty($data['SeparateShipping'])) {
-            $shipping = Address::fromData($data, 'Shipping');
-            $shipping->write();
-            $cart->ShippingAddressID = $shipping->ID;
-        }
-        $cart->CustomerPhone = trim((string) ($data['Phone'] ?? ''));
-        $cart->CustomerNote = trim((string) ($data['Note'] ?? ''));
+        $this->extend('onBeforePlaceOrder', $cart, $data, $context);
+        DB::get_conn()->withTransaction(function () use ($cart, $data, $context, $components) {
+            foreach ($components as $component) {
+                $component->apply($cart, $data, $context);
+            }
+            OrderService::singleton()->placeCart($cart, [
+                'MemberID' => $context->isGuest() ? null : $context->member->ID,
+            ]);
+        }, null, false, false);
 
-        $member = Security::getCurrentUser();
-        $order = OrderService::singleton()->placeCart($cart, [
-            'Email' => trim((string) ($data['Email'] ?? '')),
-            'Name' => $billing->getName(),
-            'MemberID' => $member?->ID,
-        ]);
+        $order = $cart;
         $order->SuccessUrl = Director::absoluteURL(Controller::join_links($checkoutLink, 'thanks', $order->AccessToken));
         $order->CancelUrl = Director::absoluteURL(Controller::join_links($checkoutLink, 'cancelled', $order->AccessToken));
         $order->write();
-
         CartService::singleton()->forget();
+
+        foreach ($components as $component) {
+            $component->onPlaced($order, $data, $context);
+        }
+        $this->extend('onAfterPlaceOrder', $order, $data, $context);
+
         return $this->pay($order, $paymentMethod);
     }
 
