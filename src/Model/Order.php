@@ -50,6 +50,7 @@ use SilverStripe\Security\Member;
  * @method \SilverStripe\ORM\HasManyList<OrderItem> Items()
  * @method \SilverStripe\ORM\HasManyList<OrderAdjustment> Adjustments()
  * @method \SilverStripe\ORM\HasManyList<Payment> Payments()
+ * @method \SilverStripe\ORM\HasManyList<Withdrawal> Withdrawals()
  */
 class Order extends DataObject
 {
@@ -97,6 +98,7 @@ class Order extends DataObject
         'Items' => OrderItem::class,
         'Adjustments' => OrderAdjustment::class,
         'Payments' => Payment::class,
+        'Withdrawals' => Withdrawal::class,
     ];
 
     private static array $cascade_deletes = [
@@ -228,6 +230,18 @@ class Order extends DataObject
     public function getTitle(): string
     {
         return $this->OrderNumber ?: ('Order #' . $this->ID);
+    }
+
+    /** The withdrawal function with this order prefilled. */
+    public function WithdrawalFormLink(): ?string
+    {
+        return \Atwx\Checkout\Service\CheckoutLinks::singleton()->withdrawalFormLink($this->OrderNumber);
+    }
+
+    public function AbsoluteWithdrawalFormLink(): ?string
+    {
+        $link = $this->WithdrawalFormLink();
+        return $link ? \SilverStripe\Control\Director::absoluteURL($link) : null;
     }
 
     public function TotalFormatted(): string

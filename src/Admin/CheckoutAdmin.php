@@ -6,9 +6,12 @@ use Atwx\Checkout\Model\Discount;
 use Atwx\Checkout\Model\Order;
 use Atwx\Checkout\Model\Payment;
 use Atwx\Checkout\Model\ShippingRate;
+use Atwx\Checkout\Model\Withdrawal;
 use Atwx\Checkout\Service\CustomerService;
 use SilverStripe\Security\Member;
 use SilverStripe\Admin\ModelAdmin;
+use SilverStripe\Forms\GridField\GridFieldDataColumns;
+use SilverStripe\Forms\GridField\GridFieldDetailForm;
 use SilverStripe\ORM\DataList;
 
 /**
@@ -24,6 +27,7 @@ class CheckoutAdmin extends ModelAdmin
         Payment::class,
         ShippingRate::class,
         Discount::class,
+        Withdrawal::class,
         'customers' => [
             'dataClass' => Member::class,
             'title' => 'Kunden',
@@ -47,5 +51,44 @@ class CheckoutAdmin extends ModelAdmin
             $list = $list->filter('Groups.ID', CustomerService::singleton()->customerGroup()->ID);
         }
         return $list;
+    }
+
+    public function getEditForm($id = null, $fields = null)
+    {
+        $form = parent::getEditForm($id, $fields);
+        if ($this->modelTab !== 'customers') {
+            return $form;
+        }
+        $config = $form->Fields()->dataFieldByName($this->sanitiseClassName($this->modelTab))?->getConfig();
+        if (!$config) {
+            return $form;
+        }
+        $customerGroup = CustomerService::singleton()->customerGroup();
+
+        $config->getComponentByType(GridFieldDataColumns::class)?->setDisplayFields([
+            'FirstName' => _t(self::class . '.FirstName', 'Vorname'),
+            'Surname' => _t(self::class . '.Surname', 'Nachname'),
+            'Email' => _t(self::class . '.Email', 'E-Mail'),
+            'CustomerGroups' => _t(self::class . '.CustomerGroups', 'Kundengruppen'),
+            'Created.Nice' => _t(self::class . '.Registered', 'Registriert'),
+        ])->setFieldFormatting([
+            // Groups besides the customer group, e.g. a discount group.
+            'CustomerGroups' => fn ($value, Member $member) => implode(
+                ', ',
+                $member->DirectGroups()->exclude('ID', $customerGroup->ID)->column('Title')
+            ),
+        ]);
+
+        // Accounts created here are customers too.
+        $config->getComponentByType(GridFieldDetailForm::class)?->setItemEditFormCallback(
+            function ($form) use ($customerGroup) {
+                $groups = $form->Fields()->dataFieldByName('DirectGroups');
+                if ($groups && !$form->getRecord()?->isInDB()) {
+                    $groups->setValue([$customerGroup->ID]);
+                }
+            }
+        );
+
+        return $form;
     }
 }

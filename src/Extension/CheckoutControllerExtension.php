@@ -4,6 +4,7 @@ namespace Atwx\Checkout\Extension;
 
 use Atwx\Checkout\Model\Order;
 use Atwx\Checkout\Service\CartService;
+use Atwx\Checkout\Service\CheckoutLinks;
 use SilverStripe\Core\Extension;
 use SilverStripe\ORM\FieldType\DBHTMLText;
 use SilverStripe\Model\ArrayData;
@@ -16,6 +17,8 @@ use SilverStripe\Model\ArrayData;
  *                             script, so the page itself stays cacheable)
  *   $CartDrawer('floating')   the same plus a floating button at the right edge
  *   $AccountLink              "Anmelden" / "Mein Konto" (depends on the session)
+ *   $WithdrawalButton         "Vertrag widerrufen", the withdrawal function (e.g. footer)
+ *   $WithdrawalFormLink       its URL
  *   $CurrentCart       the visitor's cart or null (makes the page session-dependent)
  */
 class CheckoutControllerExtension extends Extension
@@ -34,6 +37,17 @@ class CheckoutControllerExtension extends Extension
     public function AccountLink(): DBHTMLText
     {
         return ArrayData::create([])->renderWith('Atwx/Checkout/Includes/AccountLink');
+    }
+
+    public function WithdrawalButton(): DBHTMLText
+    {
+        return ArrayData::create(['Link' => $this->WithdrawalFormLink()])
+            ->renderWith('Atwx/Checkout/Includes/WithdrawalButton');
+    }
+
+    public function WithdrawalFormLink(): ?string
+    {
+        return CheckoutLinks::singleton()->withdrawalFormLink();
     }
 
     public function CurrentCart(): ?Order

@@ -8,4 +8,5 @@ SilverStripe\Control\Director:
     'checkout/webhook/$Gateway!': Atwx\Checkout\Control\WebhookController
     'checkout/cart//$Action/$ID': Atwx\Checkout\Control\CartController
     'checkout/account//$Action/$ID': Atwx\Checkout\Control\AccountController
+    'checkout/withdraw//$Action/$ID': Atwx\Checkout\Control\WithdrawalController
     'checkout//$Action/$ID': Atwx\Checkout\Control\CheckoutController

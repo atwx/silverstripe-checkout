@@ -59,6 +59,9 @@
                 <p><% if $Order.HasSeparateShippingAddress %>$Order.ShippingAddress.Formatted<% else %><%t Atwx\Checkout.SameAsBilling 'wie Rechnungsadresse' %><% end_if %></p>
             </div>
         </div>
+        <% if $Order.WithdrawalFormLink %>
+            <p><% include Atwx\Checkout\Includes\WithdrawalButton Link=$Order.WithdrawalFormLink %></p>
+        <% end_if %>
         <p><a href="{$Link('orders')}" class="checkout-link-button"><%t Atwx\Checkout.BackToOrders 'Zurück zu den Bestellungen' %></a></p>
 
     <% else_if $Mode == 'addresses' %>

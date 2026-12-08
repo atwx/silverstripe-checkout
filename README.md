@@ -423,6 +423,28 @@ Templates: `Includes/AccountContent` (switches on `$Mode`), `AccountNav`, `Accou
 controllers and `$CheckoutAccountLink` as a template global). Registration, login and logout
 are also available programmatically via `CustomerService` (`register()`, `logIn()`, `logOut()`).
 
+## Withdrawal function ("Widerrufsbutton")
+
+Since 19 June 2026 online shops must offer consumers an electronic withdrawal function
+(§ 356a BGB, Art. 11a of the Consumer Rights Directive). The module provides it:
+
+- **Entry:** `$WithdrawalButton` ("Vertrag widerrufen") on every controller, for the footer:
+  it must be easy to find during the whole withdrawal period. The account's order view and
+  the order confirmation mail link to it with the order prefilled (`Order::WithdrawalFormLink()`).
+- **Declaration:** the `WithdrawalFormPage` page type (created on dev/build unless
+  `create_default_page` is false), otherwise `/checkout/withdraw`. Asks only for name, email
+  for the acknowledgment and order number, optionally the items for a partial withdrawal,
+  never a reason; sent with "Widerruf bestätigen".
+- **Acknowledgment:** shown on the page and mailed at once (`Email/WithdrawalReceipt`) with
+  the content and the date and time of receipt; the shop gets `Email/WithdrawalNotification`.
+- **CMS:** Bestellungen › Widerrufe, and on the order. The declaration stays as sent; staff
+  mark it as processed. It is matched to an order when the number and email (or the signed-in
+  member) fit, but never refused: whether it is valid is for the staff to decide.
+
+`WithdrawalService::declare($data, $member)` does the same programmatically and fires
+`onAfterWithdrawal($withdrawal)`. Not to be confused with the withdrawal *policy* page
+(`CheckoutPage.WithdrawalPage`, linked in the checkout).
+
 ## Processing status
 
 Next to the lifecycle `Status` (driven by payments, read-only in the CMS) an order has a
@@ -450,6 +472,7 @@ Atwx\Checkout\Model\Order:
 | `GET checkout/cancelled/$Token` | `CheckoutController` | Payment not completed, with retry. |
 | `POST checkout/retry/$Token` | `CheckoutController` | Start a new payment (`PaymentMethod`, `SecurityID`). |
 | `checkout/account/$Action/$ID` | `AccountController` | Customer account (see above). |
+| `checkout/withdraw/$Action` | `WithdrawalController` | Withdrawal function (see above). |
 | `POST checkout/webhook/$Gateway` | `WebhookController` | Server-to-server status callback; the authoritative signal. |
 
 Customer-facing routes use the order's random `AccessToken` (40 hex chars, generated on first
@@ -549,8 +572,9 @@ SilverStripe\ORM\FieldType\DBCurrency:
 
 ## CMS
 
-`Atwx\Checkout\Admin\CheckoutAdmin` adds a "Bestellungen" section with shop customers, orders,
-payments, shipping rates and discounts.
+`Atwx\Checkout\Admin\CheckoutAdmin` adds a "Bestellungen" section with orders, payments,
+shipping rates, discounts, withdrawals and the shop customers (with their further groups, e.g. a
+discount group; accounts created there join the customer group).
 
 ## Running the tests
 
