@@ -20,6 +20,7 @@ de:
     db_CancelUrl: 'Rücksprung-URL (Abbruch)'
     db_AccessToken: Zugriffsschlüssel
     db_DiscountCode: Rabattcode
+    db_DeliveryCountry: Lieferland
     db_StockDeducted: 'Bestand abgebucht'
     has_one_Member: Kundenkonto
     has_one_BillingAddress: Rechnungsadresse
@@ -140,6 +141,7 @@ de:
       other: '{count} Versandstaffeln'
     db_MaxWeight: 'Bis Gewicht (Gramm)'
     db_Price: Versandkosten
+    has_one_Zone: Versandregion
     MaxWeightLabel: 'Bis Gewicht'
     UpTo: 'bis {weight} g'
   Atwx\Checkout\Model\Withdrawal:
@@ -172,6 +174,7 @@ de:
     CustomerGroups: Kundengruppen
     Registered: Registriert
     Settings: Einstellungen
+    ShippingCosts: Versandkosten
     Save: Speichern
   Atwx\Checkout\Extension\StockExtension:
     TrackStock: 'Bestand führen'
@@ -232,3 +235,31 @@ de:
     InvalidEmail: '„{email}“ ist keine gültige E-Mail-Adresse.'
     InvalidPackagingWeight: 'Bitte ein Gewicht ab 0 Gramm angeben.'
     InvalidPause: '„{resumes}“ muss nach „{from}“ liegen.'
+  Atwx\Checkout\Model\ShippingZone:
+    SINGULARNAME: Versandregion
+    PLURALNAME: Versandregionen
+    PLURALS:
+      one: 'Eine Versandregion'
+      other: '{count} Versandregionen'
+    db_Title: Name
+    db_Countries: Länder
+    db_IsFallback: 'Alle übrigen Länder'
+    has_many_Rates: 'Versandkosten nach Gewicht'
+    RatesSummary: Versandkosten
+    CountriesMore: '{countries} und {count} weitere'
+    AllOthers: 'alle übrigen Länder'
+    NoCountries: '(keine Länder)'
+    NoRates: 'keine – hierhin wird nicht geliefert'
+    CountriesDescription: 'Ein Land gehört zu höchstens einer Region.'
+    IsFallbackDescription: 'Diese Region gilt für jedes Land, das keiner anderen Region zugeordnet ist (z. B. „Rest der Welt“).'
+    RatesDescription: 'Jede Bestellung kostet die kleinste Stufe, deren Gewicht reicht; schwerere Sendungen die höchste Stufe. Ohne Stufen wird in diese Region nicht geliefert.'
+    RatesAfterSave: 'Die Versandkosten nach Gewicht können nach dem ersten Speichern eingetragen werden.'
+    TitleRequired: 'Bitte einen Namen angeben.'
+    CountryTaken: '{countries} gehört schon zur Region „{region}“.'
+    FallbackTaken: '„{region}“ gilt schon für alle übrigen Länder.'
+  Atwx\Checkout\Page\ShippingCostsPage:
+    SINGULARNAME: Versandkosten-Seite
+    PLURALNAME: Versandkosten-Seiten
+    CLASS_DESCRIPTION: 'Versandkosten des Shops, Tabelle aus Bestellungen › Versandkosten'
+    AndAllOthers: '{countries} und alle übrigen Länder'
+    AllOthers: 'alle übrigen Länder'

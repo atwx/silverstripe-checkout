@@ -2,6 +2,7 @@
 
 namespace Atwx\Checkout\Control;
 
+use Atwx\Checkout\Model\ShippingZone;
 use Atwx\Checkout\Extension\PurchasableExtension;
 use Atwx\Checkout\Model\Order;
 use Atwx\Checkout\Service\CartService;
@@ -48,6 +49,7 @@ class CartController extends Controller
         'remove',
         'discount',
         'removediscount',
+        'country',
     ];
 
     /**
@@ -188,6 +190,47 @@ class CartController extends Controller
                 'Cart' => $cart,
             ])->renderWith('Atwx/Checkout/Includes/CartContents'),
         ];
+    }
+
+    /**
+     * POST /checkout/cart/country (Country, SecurityID): the country the cart is
+     * shipped to, with shipping regions (ShippingZone.enabled). Posted by the
+     * country fields at the checkout (client/dist/delivery-country.js), which
+     * replace the totals with 'totalsHtml' and the form's CartTotal with 'total';
+     * 'deliverable' tells whether the shop ships there.
+     */
+    public function country(HTTPRequest $request): HTTPResponse
+    {
+        if (!ShippingZone::isEnabled()) {
+            return $this->httpError(404);
+        }
+        if ($response = $this->guard($request)) {
+            return $response;
+        }
+        $cart = CartService::singleton()->current();
+        if (!$cart) {
+            return $this->respondCountry($request, 400, _t(self::class . '.EmptyCart', 'Ihr Warenkorb ist leer.'));
+        }
+        try {
+            CartService::singleton()->setDeliveryCountry($cart, (string) $request->postVar('Country'));
+        } catch (InvalidArgumentException $e) {
+            return $this->respondCountry($request, 400, $e->getMessage());
+        }
+        return $this->respondCountry($request, 200);
+    }
+
+    private function respondCountry(HTTPRequest $request, int $status, ?string $message = null): HTTPResponse
+    {
+        if (!$this->wantsJson($request)) {
+            return $this->respond($request, $status, $message);
+        }
+        $cart = CartService::singleton()->current();
+        $data = $this->cartData($cart, $message);
+        $data['deliverable'] = !$cart || $cart->IsDeliverable();
+        $data['totalsHtml'] = $cart
+            ? (string) ArrayData::create(['Order' => $cart])->renderWith('Atwx/Checkout/Includes/OrderTotals')
+            : '';
+        return $this->jsonResponse($data, $status);
     }
 
     private function guard(HTTPRequest $request): ?HTTPResponse

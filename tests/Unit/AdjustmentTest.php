@@ -38,6 +38,8 @@ class AdjustmentTest extends SapphireTest
         parent::setUp();
         $this->logOut();
         DBDatetime::set_mock_now('2026-06-15 12:00:00');
+        // Weight steps without regions (a project may have switched regions on).
+        Config::modify()->set(\Atwx\Checkout\Model\ShippingZone::class, 'enabled', false);
         Config::modify()->set(OrderService::class, 'order_number_format', 'ORD-{year}-{seq:05}');
         Injector::inst()->registerService(CartService::create()->setSession(new Session([])), CartService::class);
         foreach ([[500, 2.50], [1000, 4.50], [2000, 6.90]] as [$weight, $price]) {

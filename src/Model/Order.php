@@ -8,10 +8,14 @@ use SilverStripe\Forms\DropdownField;
 use SilverStripe\Forms\FieldList;
 use SilverStripe\Forms\LiteralField;
 use SilverStripe\Forms\ReadonlyField;
+use SilverStripe\Model\ArrayData;
+use SilverStripe\Model\List\ArrayList;
+use SilverStripe\ORM\DataList;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\ORM\DB;
 use SilverStripe\ORM\FieldType\DBDatetime;
 use SilverStripe\Security\Member;
+use SilverStripe\Security\Security;
 
 /**
  * What was bought, by whom, at what price, in which state.
@@ -47,6 +51,7 @@ use SilverStripe\Security\Member;
  * @method Address BillingAddress()
  * @method Address ShippingAddress()
  * @property string $DiscountCode
+ * @property string $DeliveryCountry
  * @method \SilverStripe\ORM\HasManyList<OrderItem> Items()
  * @method \SilverStripe\ORM\HasManyList<OrderAdjustment> Adjustments()
  * @method \SilverStripe\ORM\HasManyList<Payment> Payments()
@@ -79,6 +84,9 @@ class Order extends DataObject
         'AccessToken' => 'Varchar(64)',
         // Discount code entered in the cart, see DiscountCalculator.
         'DiscountCode' => 'Varchar(64)',
+        // Country the cart is shipped to, with shipping regions (ShippingZone): chosen
+        // at the checkout, see getDeliveryCountryCode().
+        'DeliveryCountry' => 'Varchar(2)',
     ];
 
     private static array $indexes = [
@@ -270,6 +278,16 @@ class Order extends DataObject
                 'Addresses',
                 $this->renderWith('Atwx/Checkout/Includes/OrderAddressesCMS')
             ), 'Status');
+            // For information: the country decides the shipping costs (ShippingZone).
+            if (ShippingZone::isEnabled()) {
+                $fields->replaceField('DeliveryCountry', ReadonlyField::create(
+                    'DeliveryCountryName',
+                    $this->fieldLabel('DeliveryCountry'),
+                    $this->getDeliveryCountryName()
+                ));
+            } else {
+                $fields->removeByName('DeliveryCountry');
+            }
             if (static::paymentsHidden()) {
                 $fields->removeByName(['Status', 'CompletedAt', 'Payments']);
             } else {
@@ -401,6 +419,101 @@ class Order extends DataObject
             $weight += $item->getWeight();
         }
         return $weight;
+    }
+
+    /**
+     * The country the order is shipped to (ISO code): the delivery address of a
+     * placed order; for a cart the country chosen at the checkout (DeliveryCountry),
+     * else the customer's stored address, else Address.default_country.
+     */
+    public function getDeliveryCountryCode(): string
+    {
+        if (!$this->isCart() && ($address = $this->DeliveryAddress()) && $address->Country) {
+            return $address->Country;
+        }
+        if ($this->DeliveryCountry) {
+            return $this->DeliveryCountry;
+        }
+        $member = $this->MemberID ? $this->Member() : Security::getCurrentUser();
+        if ($member && $member->hasMethod('ShippingAddress')) {
+            foreach ([$member->ShippingAddress(), $member->BillingAddress()] as $address) {
+                if ($address && $address->exists() && $address->Country) {
+                    return $address->Country;
+                }
+            }
+        }
+        return (string) Address::config()->get('default_country');
+    }
+
+    public function getDeliveryCountryName(): string
+    {
+        return Address::countryName($this->getDeliveryCountryCode());
+    }
+
+    /** The shipping region of the delivery country (ShippingZone.enabled), or null. */
+    public function ShippingZone(): ?ShippingZone
+    {
+        return ShippingZone::isEnabled() ? ShippingZone::forCountry($this->getDeliveryCountryCode()) : null;
+    }
+
+    /** Whether there are goods to ship (items with a weight). */
+    public function NeedsShipping(): bool
+    {
+        return $this->getWeight() > 0;
+    }
+
+    /**
+     * Whether the order can be shipped to its country: with shipping regions, the
+     * region must have rates; without them, always.
+     */
+    public function IsDeliverable(): bool
+    {
+        if (!ShippingZone::isEnabled() || !$this->NeedsShipping()) {
+            return true;
+        }
+        return (bool) $this->ShippingZone()?->Rates()->exists();
+    }
+
+    /**
+     * Countries to choose from for the delivery: those with shipping rates, plus the
+     * current one if it has none (to show it as chosen).
+     *
+     * @return ArrayList<ArrayData> Code, Title, Selected
+     */
+    public function DeliveryCountryOptions(): ArrayList
+    {
+        $current = $this->getDeliveryCountryCode();
+        $options = ShippingZone::deliverableCountries();
+        if (!isset($options[$current])) {
+            $options = [$current => Address::countryName($current)] + $options;
+        }
+        $list = ArrayList::create();
+        foreach ($options as $code => $title) {
+            $list->push(ArrayData::create(['Code' => $code, 'Title' => $title, 'Selected' => $code === $current]));
+        }
+        return $list;
+    }
+
+    /** The adjustments without shipping (discounts), for a cart that notes the shipping costs only. */
+    public function AdjustmentsWithoutShipping(): DataList
+    {
+        return $this->Adjustments()->exclude('Type', OrderAdjustment::TYPE_SHIPPING);
+    }
+
+    /** Total without the shipping costs (goods value after discounts), formatted. */
+    public function TotalWithoutShippingFormatted(): string
+    {
+        $shipping = (float) $this->Adjustments()->filter('Type', OrderAdjustment::TYPE_SHIPPING)->sum('Amount');
+        return OrderService::formatAmount(round((float) $this->TotalAmount - $shipping, 2), $this->Currency ?: null);
+    }
+
+    /**
+     * Whether the cart shows the shipping costs only as a note: with shipping regions
+     * they depend on the country, which is chosen at the checkout.
+     */
+    public function ShowsShippingEstimate(): bool
+    {
+        return ShippingZone::isEnabled();
     }
 
     public function SubtotalFormatted(): string

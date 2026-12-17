@@ -6,6 +6,7 @@ use Atwx\Checkout\Model\CheckoutSettings;
 use Atwx\Checkout\Model\Order;
 use Atwx\Checkout\Model\OrderAdjustment;
 use Atwx\Checkout\Model\ShippingRate;
+use Atwx\Checkout\Model\ShippingZone;
 use SilverStripe\Core\Config\Configurable;
 use SilverStripe\Core\Injector\Injectable;
 
@@ -14,6 +15,10 @@ use SilverStripe\Core\Injector\Injectable;
  * cheapest step whose MaxWeight covers the cart's weight; heavier carts pay the
  * highest step. No line for carts without weight (e.g. downloads only) or when
  * no rates are set up.
+ *
+ * With shipping regions (ShippingZone.enabled) the steps of the region the cart
+ * is shipped to; no line for a country without rates, which the checkout refuses
+ * (Order::IsDeliverable()).
  *
  *   Atwx\Checkout\Adjustment\WeightShippingCalculator:
  *     free_shipping_from: 0   # goods value (after discounts) from which shipping is free; 0 = never
@@ -27,6 +32,17 @@ class WeightShippingCalculator implements AdjustmentCalculator
     use Configurable;
 
     private static float $free_shipping_from = 0;
+
+    /** The step for the weight: from the region of the delivery country, or from the table without regions. */
+    protected function rateFor(Order $cart, int $weight): ?ShippingRate
+    {
+        if (ShippingZone::isEnabled()) {
+            return $cart->ShippingZone()?->rateFor($weight);
+        }
+        $rates = ShippingRate::get()->filter('ZoneID', 0);
+        return $rates->filter('MaxWeight:GreaterThanOrEqual', $weight)->sort('MaxWeight ASC')->first()
+            ?: $rates->sort('MaxWeight DESC')->first();
+    }
 
     /** Weight of the parcel in grams: the items plus the packaging; 0 without items to ship. */
     protected function shipmentWeight(Order $cart): int
@@ -44,8 +60,7 @@ class WeightShippingCalculator implements AdjustmentCalculator
         if ($weight <= 0) {
             return [];
         }
-        $rate = ShippingRate::get()->filter('MaxWeight:GreaterThanOrEqual', $weight)->sort('MaxWeight ASC')->first()
-            ?: ShippingRate::get()->sort('MaxWeight DESC')->first();
+        $rate = $this->rateFor($cart, $weight);
         if (!$rate) {
             return [];
         }
@@ -66,7 +81,9 @@ class WeightShippingCalculator implements AdjustmentCalculator
 
         return [OrderAdjustment::create([
             'Type' => OrderAdjustment::TYPE_SHIPPING,
-            'Title' => _t(self::class . '.Title', 'Versandkosten'),
+            'Title' => ShippingZone::isEnabled()
+                ? _t(self::class . '.TitleCountry', 'Versandkosten ({country})', ['country' => $cart->getDeliveryCountryName()])
+                : _t(self::class . '.Title', 'Versandkosten'),
             'Amount' => $price,
         ])];
     }

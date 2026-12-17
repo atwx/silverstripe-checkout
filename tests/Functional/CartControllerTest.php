@@ -158,4 +158,42 @@ class CartControllerTest extends FunctionalTest
         $this->assertSame(50.0, (float) $data['total']);
         $this->assertSame([], $data['adjustments']);
     }
+
+    public function testCountryEndpointNeedsShippingRegions(): void
+    {
+        \SilverStripe\Core\Config\Config::modify()->set(\Atwx\Checkout\Model\ShippingZone::class, 'enabled', false);
+        $this->assertSame(404, $this->post('checkout/cart/country', ['Country' => 'DE'], self::JSON)->getStatusCode());
+    }
+
+    public function testCountryEndpointSetsTheCountryAndReturnsTheTotals(): void
+    {
+        \SilverStripe\Core\Config\Config::modify()->set(\Atwx\Checkout\Model\ShippingZone::class, 'enabled', true);
+        \SilverStripe\Core\Config\Config::modify()->set(\Atwx\Checkout\Model\Address::class, 'allowed_countries', ['DE', 'AT']);
+        $zone = \Atwx\Checkout\Model\ShippingZone::create(['Title' => 'Inland', 'Countries' => '["DE"]']);
+        $zone->write();
+        \Atwx\Checkout\Model\ShippingRate::create(['MaxWeight' => 1000, 'Price' => 4, 'ZoneID' => $zone->ID])->write();
+        \Atwx\Checkout\Model\ShippingZone::reset();
+        $p = TestPurchasable::create(['Title' => 'Buch', 'Price' => 10, 'Weight' => 300]);
+        $p->write();
+        $this->addPost(TestPurchasable::class, $p->ID);
+
+        $this->assertSame(405, $this->get('checkout/cart/country')->getStatusCode());
+
+        $data = json_decode($this->post('checkout/cart/country', ['Country' => 'DE'], self::JSON)->getBody(), true);
+        $this->assertTrue($data['deliverable']);
+        $this->assertEqualsWithDelta(14.0, $data['total'], 0.001);
+        $this->assertStringContainsString('checkout-totals', $data['totalsHtml']);
+
+        $data = json_decode($this->post('checkout/cart/country', ['Country' => 'AT'], self::JSON)->getBody(), true);
+        $this->assertFalse($data['deliverable']);
+
+        $response = $this->post('checkout/cart/country', ['Country' => 'XX'], self::JSON);
+        $this->assertSame(400, $response->getStatusCode());
+
+        \SilverStripe\Security\SecurityToken::enable();
+        $response = $this->post('checkout/cart/country', ['Country' => 'DE'], self::JSON);
+        $this->assertSame(400, $response->getStatusCode());
+        \SilverStripe\Security\SecurityToken::disable();
+        \Atwx\Checkout\Model\ShippingZone::reset();
+    }
 }

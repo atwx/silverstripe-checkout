@@ -6,6 +6,7 @@ use Atwx\Checkout\Adjustment\AdjustmentCalculator;
 use Atwx\Checkout\Adjustment\DiscountCalculator;
 use Atwx\Checkout\Extension\PurchasableExtension;
 use Atwx\Checkout\Model\Discount;
+use Atwx\Checkout\Model\Address;
 use Atwx\Checkout\Model\Order;
 use Atwx\Checkout\Model\OrderAdjustment;
 use Atwx\Checkout\Model\OrderItem;
@@ -268,6 +269,28 @@ class CartService
             );
         }
         return null;
+    }
+
+    /**
+     * The country the cart is shipped to (shipping regions, ShippingZone): one of
+     * Address.allowed_countries. Recalculates the cart if it changed.
+     *
+     * @return bool whether the country changed
+     * @throws InvalidArgumentException for a country that is not offered
+     */
+    public function setDeliveryCountry(Order $cart, string $country): bool
+    {
+        $country = strtoupper(trim($country));
+        if (!array_key_exists($country, Address::countryOptions())) {
+            throw new InvalidArgumentException(_t(self::class . '.ChooseCountry', 'Bitte wählen Sie ein Land.'));
+        }
+        if ($cart->DeliveryCountry === $country) {
+            return false;
+        }
+        $cart->DeliveryCountry = $country;
+        $cart->write();
+        $this->recalculate($cart);
+        return true;
     }
 
     public function removeDiscountCode(Order $cart): void

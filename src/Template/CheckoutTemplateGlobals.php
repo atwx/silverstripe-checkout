@@ -20,6 +20,7 @@ use SilverStripe\View\TemplateGlobalProvider;
  *   $CheckoutCartCookie     name of the cookie holding the item count
  *   $CheckoutMaxQuantity    upper bound for quantity fields
  *   $CheckoutShippingNotice notice of a shipping pause (CheckoutSettings), or null
+ *   $CheckoutShippingCostsLink the shipping costs page (ShippingCostsPage), or null
  */
 class CheckoutTemplateGlobals implements TemplateGlobalProvider
 {
@@ -37,6 +38,7 @@ class CheckoutTemplateGlobals implements TemplateGlobalProvider
             'CheckoutDiscountCodes' => 'discountCodes',
             'CheckoutAccountLink' => 'accountLink',
             'CheckoutShippingNotice' => 'shippingNotice',
+            'CheckoutShippingCostsLink' => 'shippingCostsLink',
         ];
     }
 
@@ -83,6 +85,11 @@ class CheckoutTemplateGlobals implements TemplateGlobalProvider
     public static function shippingNotice(): ?DBText
     {
         return CheckoutSettings::current()->ShippingNotice();
+    }
+
+    public static function shippingCostsLink(): ?string
+    {
+        return CheckoutLinks::singleton()->shippingCostsLink();
     }
 
     public static function accountLink(): ?string

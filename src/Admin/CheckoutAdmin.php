@@ -7,6 +7,7 @@ use Atwx\Checkout\Model\Discount;
 use Atwx\Checkout\Model\Order;
 use Atwx\Checkout\Model\Payment;
 use Atwx\Checkout\Model\ShippingRate;
+use Atwx\Checkout\Model\ShippingZone;
 use Atwx\Checkout\Model\Withdrawal;
 use Atwx\Checkout\Service\CustomerService;
 use SilverStripe\Security\Member;
@@ -75,6 +76,21 @@ class CheckoutAdmin extends ModelAdmin
         $models = parent::getManagedModels();
         if (isset($models['customers'])) {
             $models['customers']['title'] = _t(self::class . '.Customers', 'Customers');
+        }
+        // With shipping regions the shipping costs are edited per region, the weight steps below each.
+        if (ShippingZone::isEnabled()) {
+            $replaced = [];
+            foreach ($models as $key => $options) {
+                if (($options['dataClass'] ?? null) === ShippingRate::class) {
+                    $replaced[ShippingZone::class] = [
+                        'dataClass' => ShippingZone::class,
+                        'title' => _t(self::class . '.ShippingCosts', 'Shipping costs'),
+                    ];
+                } else {
+                    $replaced[$key] = $options;
+                }
+            }
+            $models = $replaced;
         }
         if (static::config()->get('show_settings')) {
             $models['settings'] = [

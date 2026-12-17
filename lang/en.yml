@@ -44,9 +44,12 @@ en:
     db_Percent: 'Discount in %'
     many_many_Groups: 'Customer groups'
   Atwx\Checkout\Model\ShippingRate:
+    has_one_Zone: 'Shipping region'
     db_MaxWeight: 'Up to weight (grams)'
     db_Price: 'Shipping costs'
   Atwx\Checkout\Model\Withdrawal:
     db_OrderNumber: 'Order number (as given)'
     db_Items: 'Items concerned'
     has_one_Member: 'Customer account'
+  Atwx\Checkout\Model\ShippingZone:
+    db_Countries: Countries

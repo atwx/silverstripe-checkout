@@ -8,10 +8,13 @@ use SilverStripe\Security\Permission;
 
 /**
  * One step of the shipping table: orders up to MaxWeight grams cost Price.
- * See WeightShippingCalculator. Edited in the CMS (Bestellungen › Versandkosten).
+ * See WeightShippingCalculator. Edited in the CMS (Bestellungen › Versandkosten);
+ * with shipping regions (ShippingZone.enabled) below their region.
  *
  * @property int   $MaxWeight grams
  * @property float $Price
+ * @property int   $ZoneID
+ * @method ShippingZone Zone()
  */
 class ShippingRate extends DataObject
 {
@@ -24,6 +27,11 @@ class ShippingRate extends DataObject
     private static array $db = [
         'MaxWeight' => 'Int',
         'Price' => 'Currency',
+    ];
+
+    private static array $has_one = [
+        // Empty: the table without regions
+        'Zone' => ShippingZone::class,
     ];
 
     private static string $default_sort = 'MaxWeight ASC';
@@ -40,6 +48,15 @@ class ShippingRate extends DataObject
         $labels['MaxWeightLabel'] = _t(self::class . '.MaxWeightLabel', 'Up to weight');
         $labels['PriceFormatted'] = $labels['Price'];
         return $labels;
+    }
+
+    public function getCMSFields()
+    {
+        $this->beforeUpdateCMSFields(function ($fields) {
+            // Set by the region the rate is edited in
+            $fields->removeByName('ZoneID');
+        });
+        return parent::getCMSFields();
     }
 
     public function getTitle(): string

@@ -2,11 +2,14 @@
 
 namespace Atwx\Checkout\Control;
 
+use Atwx\Checkout\Component\BillingAddressComponent;
 use Atwx\Checkout\Component\CheckoutComponent;
 use Atwx\Checkout\Component\CheckoutComponents;
 use Atwx\Checkout\Component\CheckoutContext;
+use Atwx\Checkout\Component\ShippingAddressComponent;
 use Atwx\Checkout\Forms\CheckoutValidator;
 use Atwx\Checkout\Model\Order;
+use Atwx\Checkout\Model\ShippingZone;
 use Atwx\Checkout\Service\CartService;
 use Atwx\Checkout\Service\CheckoutLinks;
 use Atwx\Checkout\Service\CheckoutService;
@@ -23,6 +26,7 @@ use SilverStripe\Model\ArrayData;
 use SilverStripe\Model\List\ArrayList;
 use SilverStripe\Security\Security;
 use SilverStripe\Security\SecurityToken;
+use SilverStripe\View\Requirements;
 
 /**
  * One-page checkout for any controller: contact and addresses, payment method,
@@ -77,8 +81,46 @@ trait CheckoutPageControllerTrait
         $form = Form::create($this, 'CheckoutForm', $fields, $actions, CheckoutValidator::forComponents($components, $context, $required));
         $form->addExtraClass('checkout-form');
         $this->filterCheckoutSessionData($form, $components);
+        if (ShippingZone::isEnabled()) {
+            $this->prepareDeliveryCountry($form, $context);
+        }
         $this->extend('updateCheckoutForm', $form, $context);
         return $form;
+    }
+
+    /**
+     * With shipping regions: the country fields post the chosen country right away
+     * (CartController::country(), client/dist/delivery-country.js), so the totals
+     * beside the form follow it; CheckoutService::applyDeliveryCountry() checks it
+     * when the order is placed.
+     */
+    protected function prepareDeliveryCountry(Form $form, CheckoutContext $context): void
+    {
+        $cart = $context->cart;
+        if (!$cart) {
+            return;
+        }
+        // After a refused order the form is refilled from the session, with the total
+        // shown then; the page shows the current one, which the order is checked against.
+        $form->Fields()->dataFieldByName('CartTotal')
+            ?->setValue(number_format((float) $cart->TotalAmount, 2, '.', ''));
+
+        // Address fields without a stored address start with the country of the cart.
+        $member = $context->member;
+        foreach ([BillingAddressComponent::PREFIX => 'BillingAddress', ShippingAddressComponent::PREFIX => 'ShippingAddress'] as $prefix => $relation) {
+            $field = $form->Fields()->dataFieldByName($prefix . 'Country');
+            $hasAddress = $member && $member->hasMethod($relation) && $member->$relation()->exists();
+            if ($field && !$form->getSessionData() && !$hasAddress) {
+                $field->setValue($cart->getDeliveryCountryCode());
+            }
+        }
+
+        $form->setAttribute('data-checkout-delivery-country', CartController::singleton()->Link('country'));
+        $form->setAttribute('data-checkout-not-deliverable', _t(
+            __TRAIT__ . '.NotDeliverable',
+            'Lieferungen in das gewählte Land sind über den Shop leider nicht möglich. Bitte wenden Sie sich an uns.'
+        ));
+        Requirements::javascript('atwx/silverstripe-checkout: client/dist/delivery-country.js', ['defer' => true]);
     }
 
     public function doPlaceOrder(array $data, Form $form): HTTPResponse

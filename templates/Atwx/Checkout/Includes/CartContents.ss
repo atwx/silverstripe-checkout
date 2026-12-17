@@ -1,6 +1,10 @@
-<%-- Cart lines and totals. Rendered into the drawer by the cart script and on the cart page. --%>
+<%-- Cart lines and totals. Rendered into the drawer by the cart script and on the cart page.
+     With shipping regions (Cart.ShowsShippingEstimate) the totals note the shipping costs instead of
+     adding them (they depend on the country chosen at the checkout), and a notice tells when the shop
+     does not ship to the country of the cart. --%>
 <% if $Cart && $Cart.Items.Count %>
-    <ul class="checkout-lines">
+    <%-- Without a discount line the totals start with their own line (checkout-lines--plain). --%>
+    <ul class="checkout-lines<% if $Cart.ShowsShippingEstimate && not $Cart.AdjustmentsWithoutShipping.Count %> checkout-lines--plain<% end_if %>">
         <% loop $Cart.Items %>
             <li class="checkout-line">
                 <div class="checkout-line__image">
@@ -31,7 +35,12 @@
             </li>
         <% end_loop %>
     </ul>
-    <% include Atwx\Checkout\Includes\OrderTotals Order=$Cart %>
+    <% if $Cart.ShowsShippingEstimate %>
+        <% include Atwx\Checkout\Includes\OrderTotals Order=$Cart, ShippingEstimate=1 %>
+        <% include Atwx\Checkout\Includes\DeliveryCountryNotice Cart=$Cart %>
+    <% else %>
+        <% include Atwx\Checkout\Includes\OrderTotals Order=$Cart %>
+    <% end_if %>
     <% include Atwx\Checkout\Includes\DiscountCodeForm Cart=$Cart %>
     <div class="checkout-actions">
         <% if $CheckoutLink %>

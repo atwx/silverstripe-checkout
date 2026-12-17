@@ -9,6 +9,7 @@ use Atwx\Checkout\Control\WithdrawalController;
 use Atwx\Checkout\Page\AccountPage;
 use Atwx\Checkout\Page\CartPage;
 use Atwx\Checkout\Page\CheckoutPage;
+use Atwx\Checkout\Page\ShippingCostsPage;
 use Atwx\Checkout\Page\WithdrawalFormPage;
 use SilverStripe\Core\Config\Configurable;
 use SilverStripe\Core\Extensible;
@@ -36,6 +37,7 @@ use SilverStripe\Core\Injector\Injectable;
  *   public function updateTermsLink(?string &$link): void
  *   public function updateWithdrawalLink(?string &$link): void
  *   public function updatePrivacyLink(?string &$link): void
+ *   public function updateShippingCostsLink(?string &$link): void
  */
 class CheckoutLinks
 {
@@ -99,6 +101,15 @@ class CheckoutLinks
         $page = $this->checkoutPage()?->PrivacyPage();
         $link = $page && $page->exists() ? $page->Link() : (static::config()->get('privacy_url') ?: null);
         $this->extend('updatePrivacyLink', $link);
+        return $link;
+    }
+
+    /** The shipping costs page (ShippingCostsPage), or null. */
+    public function shippingCostsLink(): ?string
+    {
+        $page = class_exists(ShippingCostsPage::class) ? ShippingCostsPage::get()->first() : null;
+        $link = $page && $page->exists() ? $page->Link() : null;
+        $this->extend('updateShippingCostsLink', $link);
         return $link;
     }
 

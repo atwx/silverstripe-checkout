@@ -31,6 +31,8 @@ class CheckoutSettingsTest extends SapphireTest
     {
         parent::setUp();
         CheckoutSettings::reset();
+        // Weight steps without regions (a project may have switched regions on).
+        Config::modify()->set(\Atwx\Checkout\Model\ShippingZone::class, 'enabled', false);
         CheckoutSettings::get()->removeAll();
     }
 
