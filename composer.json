@@ -17,7 +17,8 @@
         "phpunit/phpunit": "^11.3"
     },
     "suggest": {
-        "silverstripe/cms": "CartPage page type: the cart page in the site's page layout, editable in the CMS"
+        "silverstripe/cms": "CartPage page type: the cart page in the site's page layout, editable in the CMS",
+        "symbiote/silverstripe-gridfieldextensions": "Cancelling single items on a withdrawal (Withdrawal.item_cancellation)"
     },
     "autoload": {
         "psr-4": {

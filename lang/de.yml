@@ -77,6 +77,9 @@ de:
     db_TitleSnapshot: Artikel
     has_one_Order: Bestellung
     has_one_Purchasable: Produkt
+    db_CancelledQuantity: Storniert
+    db_RestockedQuantity: 'Zurück im Bestand'
+    CancelledQuantityRange: '„{title}“: Bitte als stornierte Menge eine Zahl von 0 bis {count} angeben.'
   Atwx\Checkout\Model\OrderAdjustment:
     SINGULARNAME: 'Versand/Rabatt'
     PLURALNAME: 'Versand und Rabatte'
@@ -160,6 +163,15 @@ de:
     db_InternalNote: 'Interne Notiz'
     has_one_Order: Bestellung
     has_one_Member: Kundenkonto
+    db_CancellationRecorded: 'Stornierung erfasst'
+    Customer: 'der Kunde oder die Kundin'
+    NoOrder: 'Keine Bestellung zugeordnet: Bestellnummer und E-Mail-Adresse des Widerrufs passen zu keiner Bestellung. Die Artikel können daher hier nicht storniert werden.'
+    Item: Artikel
+    Ordered: Bestellt
+    ItemsTitle: 'Artikel der Bestellung {number}'
+    WholeOrderWarning: 'Alle Artikel sind komplett storniert, unter „{field}“ hat {name} aber einzelne Artikel angegeben. Bitte prüfen Sie, ob nur diese storniert werden sollen.'
+    WholeOrderConfirm: "Alle Artikel werden komplett storniert.\n\nUnter „{field}“ hat {name} aber angegeben:\n{items}\n\nTrotzdem alle Artikel stornieren und speichern?"
+    CancellationHelp: 'Tragen Sie je Artikel ein, wie viele Exemplare storniert werden, und speichern Sie den Widerruf. Bei Artikeln mit Bestandsführung gehen die stornierten Exemplare erst zurück in den Bestand, wenn „Bearbeitet“ angehakt ist.'
     ReceivedAtColumn: Eingang
     ScopeLabel: Umfang
     Title: 'Widerruf {number} vom {date}'

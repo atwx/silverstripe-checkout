@@ -3,8 +3,19 @@
 namespace Atwx\Checkout\Model;
 
 use Atwx\Checkout\Admin\CheckoutAdmin;
+use Atwx\Checkout\Service\StockService;
 use SilverStripe\Forms\FieldList;
+use SilverStripe\Forms\GridField\GridField;
+use SilverStripe\Forms\GridField\GridFieldConfig_Base;
+use SilverStripe\Forms\GridField\GridFieldDataColumns;
+use SilverStripe\Forms\GridField\GridFieldFilterHeader;
+use SilverStripe\Forms\HiddenField;
+use SilverStripe\Forms\LiteralField;
+use SilverStripe\Forms\NumericField;
+use SilverStripe\Forms\ReadonlyField;
 use SilverStripe\ORM\DataObject;
+use SilverStripe\View\Requirements;
+use Symbiote\GridFieldExtensions\GridFieldEditableColumns;
 use SilverStripe\Security\Member;
 use SilverStripe\Security\Permission;
 
@@ -14,6 +25,16 @@ use SilverStripe\Security\Permission;
  * the customer sent and are kept as sent; Order and Member are matched where
  * possible. Staff mark it as processed and add notes.
  *
+ * Item cancellation (opt-in, Withdrawal.item_cancellation, needs
+ * symbiote/silverstripe-gridfieldextensions): below the withdrawal the staff set
+ * how many copies of each item of the order are cancelled
+ * (OrderItem.CancelledQuantity; total and invoice stay as they are). The cancelled
+ * copies go back into stock once the withdrawal is ticked "Processed", see
+ * StockService::syncCancelled(). Until the withdrawal has been saved with its
+ * items once (CancellationRecorded), the cancelled quantity is prefilled with the
+ * ordered one; a warning shows when every item is cancelled completely although
+ * the customer named single items.
+ *
  * @property string $Name
  * @property string $Email
  * @property string $OrderNumber
@@ -22,6 +43,7 @@ use SilverStripe\Security\Permission;
  * @property bool   $ReceiptSent
  * @property bool   $Processed
  * @property string $InternalNote
+ * @property bool   $CancellationRecorded
  * @property int    $OrderID
  * @property int    $MemberID
  * @method Order Order()
@@ -35,6 +57,9 @@ class Withdrawal extends DataObject
 
     private static string $plural_name = 'Withdrawals';
 
+    /** Cancel single items of the order on the withdrawal, with stock (see class doc). */
+    private static bool $item_cancellation = false;
+
     private static array $db = [
         'Name' => 'Varchar(255)',
         'Email' => 'Varchar(255)',
@@ -45,6 +70,7 @@ class Withdrawal extends DataObject
         'ReceiptSent' => 'Boolean',
         'Processed' => 'Boolean',
         'InternalNote' => 'Text',
+        'CancellationRecorded' => 'Boolean',
     ];
 
     private static array $has_one = [
@@ -70,6 +96,11 @@ class Withdrawal extends DataObject
         'Email',
         'Processed',
     ];
+
+    public static function itemCancellationEnabled(): bool
+    {
+        return (bool) static::config()->get('item_cancellation');
+    }
 
     public function fieldLabels($includerelations = true)
     {
@@ -103,10 +134,136 @@ class Withdrawal extends DataObject
 
     public function getCMSFields(): FieldList
     {
-        $fields = parent::getCMSFields();
-        // The declaration stays as the customer sent it.
-        $fields->makeFieldReadonly(['Name', 'Email', 'OrderNumber', 'Items', 'ReceivedAt', 'ReceiptSent', 'OrderID', 'MemberID']);
-        return $fields;
+        $this->beforeUpdateCMSFields(function (FieldList $fields) {
+            // The declaration stays as the customer sent it.
+            $fields->makeFieldReadonly(['Name', 'Email', 'OrderNumber', 'Items', 'ReceivedAt', 'ReceiptSent', 'OrderID', 'MemberID']);
+            $fields->removeByName('CancellationRecorded');
+            if (static::itemCancellationEnabled() && class_exists(GridFieldEditableColumns::class)) {
+                $this->addCancellationFields($fields);
+            }
+        });
+        return parent::getCMSFields();
+    }
+
+    /** "Processed" decides whether the cancelled copies are back in stock. */
+    protected function onAfterWrite()
+    {
+        parent::onAfterWrite();
+        if (static::itemCancellationEnabled() && $this->OrderID) {
+            foreach ($this->Order()->Items() as $item) {
+                StockService::singleton()->syncCancelled($item);
+            }
+        }
+    }
+
+    /** Form::saveInto() calls this for the hidden marker field: the items were saved with the withdrawal. */
+    public function saveCancellationRecordedMarker($value): void
+    {
+        $this->CancellationRecorded = true;
+    }
+
+    /** Every item of the order is cancelled completely, but the customer named single items. */
+    public function isWholeOrderCancelledDespiteItems(): bool
+    {
+        $order = $this->OrderID ? $this->Order() : null;
+        if (!$this->CancellationRecorded || trim((string) $this->Items) === '' || !$order || !$order->exists()) {
+            return false;
+        }
+        $items = $order->Items();
+        if (!$items->exists()) {
+            return false;
+        }
+        foreach ($items as $item) {
+            if ((int) $item->CancelledQuantity < (int) $item->Quantity) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Name from the declaration, for the warning and the question before saving. */
+    private function customerName(): string
+    {
+        $name = trim((string) $this->Name);
+        return $name !== '' ? $name : _t(self::class . '.Customer', 'the customer');
+    }
+
+    private function warning(string $name, string $text): LiteralField
+    {
+        return LiteralField::create($name, sprintf('<p class="message warning">%s</p>', htmlspecialchars($text)));
+    }
+
+    private function addCancellationFields(FieldList $fields): void
+    {
+        $main = $fields->findOrMakeTab('Root.Main')->Fields();
+        $order = $this->OrderID ? $this->Order() : null;
+        if (!$order || !$order->exists()) {
+            $main->unshift($this->warning('OrderItemsMissing', _t(
+                self::class . '.NoOrder',
+                'No order assigned: order number and email address of the withdrawal match no order. The items cannot be cancelled here.'
+            )));
+            return;
+        }
+
+        $columns = GridFieldEditableColumns::create()->setDisplayFields([
+            'TitleSnapshot' => [
+                'title' => _t(self::class . '.Item', 'Item'),
+                'callback' => fn (OrderItem $item) => ReadonlyField::create('TitleSnapshot'),
+            ],
+            'Quantity' => [
+                'title' => _t(self::class . '.Ordered', 'Ordered'),
+                'callback' => fn (OrderItem $item) => ReadonlyField::create('Quantity'),
+            ],
+            'CancelledQuantity' => [
+                'title' => OrderItem::singleton()->fieldLabel('CancelledQuantity'),
+                'callback' => fn (OrderItem $item) => NumericField::create('CancelledQuantity')
+                    ->setHTML5(true)
+                    ->setAttribute('min', 0)
+                    ->setAttribute('max', (int) $item->Quantity),
+            ],
+        ]);
+        // Prefilled with the ordered quantity until the withdrawal is saved with its items.
+        if (!$this->CancellationRecorded) {
+            $columns->setFieldFormatting([
+                'CancelledQuantity' => fn ($value, OrderItem $item) => (int) $item->Quantity,
+            ]);
+        }
+        $config = GridFieldConfig_Base::create()
+            ->removeComponentsByType([GridFieldDataColumns::class, GridFieldFilterHeader::class])
+            ->addComponent($columns);
+
+        // At the very top of the form, above the declaration.
+        if ($this->isWholeOrderCancelledDespiteItems()) {
+            $main->unshift($this->warning('OrderItemsWholeWarning', _t(
+                self::class . '.WholeOrderWarning',
+                'Every item is cancelled completely, but under "{field}" {name} named single items. Please check whether only those should be cancelled.',
+                ['name' => $this->customerName(), 'field' => $this->fieldLabel('Items')]
+            )));
+        }
+
+        $fields->addFieldToTab('Root.Main', HiddenField::create('CancellationRecordedMarker', null, 1));
+        $grid = GridField::create(
+            'OrderItemsCancellation',
+            _t(self::class . '.ItemsTitle', 'Items of order {number}', ['number' => $order->OrderNumber]),
+            $order->Items(),
+            $config
+        )->addExtraClass('withdrawal-cancellation');
+        // Asked before saving (client/dist/withdrawal-cancellation.js) when every item is
+        // cancelled completely although the customer named single items.
+        $namedItems = trim((string) $this->Items);
+        if ($namedItems !== '') {
+            $grid->setAttribute('data-named-items', '1');
+            $grid->setAttribute('data-confirm', _t(
+                self::class . '.WholeOrderConfirm',
+                "Every item will be cancelled completely.\n\nUnder \"{field}\" {name} named:\n{items}\n\nCancel every item anyway and save?",
+                ['name' => $this->customerName(), 'field' => $this->fieldLabel('Items'), 'items' => mb_strimwidth($namedItems, 0, 300, '…')]
+            ));
+            Requirements::javascript('atwx/silverstripe-checkout: client/dist/withdrawal-cancellation.js');
+        }
+        $fields->addFieldToTab('Root.Main', $grid->setDescription(_t(
+            self::class . '.CancellationHelp',
+            'Enter for each item how many copies are cancelled and save the withdrawal. For items with stock tracking the cancelled copies go back into stock once "Processed" is ticked.'
+        )));
     }
 
     public function canView($member = null): bool

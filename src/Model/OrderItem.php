@@ -2,7 +2,12 @@
 
 namespace Atwx\Checkout\Model;
 
+use Atwx\Checkout\Admin\CheckoutAdmin;
 use Atwx\Checkout\Service\OrderService;
+use Atwx\Checkout\Service\StockService;
+use SilverStripe\Core\Validation\ValidationResult;
+use SilverStripe\Forms\FieldList;
+use SilverStripe\Security\Permission;
 use SilverStripe\ORM\DataObject;
 
 /**
@@ -16,6 +21,8 @@ use SilverStripe\ORM\DataObject;
  * @property int    $OrderID
  * @property int    $PurchasableID
  * @property string $PurchasableClass
+ * @property int    $CancelledQuantity copies cancelled on a withdrawal (Withdrawal.item_cancellation)
+ * @property int    $RestockedQuantity of those, back in stock (StockService::syncCancelled())
  * @method Order Order()
  * @method DataObject Purchasable()
  */
@@ -27,6 +34,9 @@ class OrderItem extends DataObject
         'Quantity' => 'Int',
         'PriceSnapshot' => 'Currency',
         'TitleSnapshot' => 'Varchar(255)',
+        // Item cancellation on a withdrawal (Withdrawal.item_cancellation); total and invoice stay.
+        'CancelledQuantity' => 'Int',
+        'RestockedQuantity' => 'Int',
     ];
 
     private static array $has_one = [
@@ -49,6 +59,68 @@ class OrderItem extends DataObject
         $labels = parent::fieldLabels($includerelations);
         $labels['PriceFormatted'] = $labels['PriceSnapshot'];
         return $labels;
+    }
+
+    /** With item cancellation: the cancelled copies after the ordered ones. */
+    public function summaryFields()
+    {
+        $fields = parent::summaryFields();
+        if (!Withdrawal::itemCancellationEnabled()) {
+            return $fields;
+        }
+        $columns = [];
+        foreach ($fields as $name => $label) {
+            $columns[$name] = $label;
+            if ($name === 'Quantity') {
+                $columns['CancelledQuantity'] = $this->fieldLabel('CancelledQuantity');
+            }
+        }
+        return $columns;
+    }
+
+    public function getCMSFields(): FieldList
+    {
+        $this->beforeUpdateCMSFields(function (FieldList $fields) {
+            // Bookkeeping of StockService, not for editing.
+            $fields->removeByName('RestockedQuantity');
+            if (!Withdrawal::itemCancellationEnabled()) {
+                $fields->removeByName('CancelledQuantity');
+            }
+        });
+        return parent::getCMSFields();
+    }
+
+    public function validate(): ValidationResult
+    {
+        $result = parent::validate();
+        $cancelled = (int) $this->CancelledQuantity;
+        if ($cancelled < 0 || $cancelled > (int) $this->Quantity) {
+            $result->addFieldError('CancelledQuantity', _t(
+                self::class . '.CancelledQuantityRange',
+                '"{title}": the cancelled quantity must be a number from 0 to {count}.',
+                ['title' => $this->TitleSnapshot, 'count' => (int) $this->Quantity]
+            ));
+        }
+        return $result;
+    }
+
+    protected function onAfterWrite()
+    {
+        parent::onAfterWrite();
+        if (Withdrawal::itemCancellationEnabled()) {
+            StockService::singleton()->syncCancelled($this);
+        }
+    }
+
+    /** With item cancellation, whoever handles the withdrawals may record cancelled copies. */
+    public function canEdit($member = null)
+    {
+        if (Withdrawal::itemCancellationEnabled()
+            && Permission::check('CMS_ACCESS_' . CheckoutAdmin::class, 'any', $member)
+        ) {
+            return true;
+        }
+        return parent::canEdit($member);
     }
 
     public function getTitle(): string

@@ -26,6 +26,8 @@ en:
     db_TitleSnapshot: Item
     db_PriceSnapshot: 'Unit price'
     has_one_Purchasable: Product
+    db_CancelledQuantity: Cancelled
+    db_RestockedQuantity: 'Back in stock'
   Atwx\Checkout\Model\OrderAdjustment:
     SINGULARNAME: 'Shipping/discount'
     PLURALNAME: 'Shipping and discounts'
