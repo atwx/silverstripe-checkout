@@ -171,6 +171,8 @@ de:
     Email: E-Mail
     CustomerGroups: Kundengruppen
     Registered: Registriert
+    Settings: Einstellungen
+    Save: Speichern
   Atwx\Checkout\Extension\StockExtension:
     TrackStock: 'Bestand führen'
     Stock: Bestand
@@ -209,3 +211,24 @@ de:
     CLASS_DESCRIPTION: 'Widerrufsfunktion des Shops („Vertrag widerrufen“)'
     DefaultTitle: 'Vertrag widerrufen'
     DefaultURLSegment: vertrag-widerrufen
+  Atwx\Checkout\Model\CheckoutSettings:
+    SINGULARNAME: Shop-Einstellungen
+    PLURALNAME: Shop-Einstellungen
+    ShopEmail: 'E-Mail der Bestellabwicklung'
+    ShopEmailFrom: 'Absender der Bestellmails'
+    PackagingWeightGrams: 'Gewicht der Verpackung in Gramm'
+    ShippingPauseFrom: 'Hinweis zeigen ab'
+    ShippingResumesOn: 'Versand wieder ab'
+    ShippingPauseMessage: 'Eigener Hinweistext'
+    ShippingPauseHeader: 'Versandpause (z. B. Urlaub)'
+    ShopEmailDescription: 'Erhält jede neue Bestellung und jeden Widerruf. Mehrere Adressen mit Komma trennen.'
+    ShopEmailFromDescription: 'Leer: Standardabsender der Website.'
+    PackagingWeightGramsDescription: 'Wird für die Versandkosten einmal pro Sendung zum Gewicht der Artikel addiert. 0: nur das Gewicht der Artikel.'
+    ShippingPauseFromDescription: 'Wenn eingetragen, wird der Hinweistext erst ab diesem Tag angezeigt. Leer: Hinweis sofort anzeigen.'
+    ShippingResumesOnDescription: 'Bis zu diesem Tag sehen Besucher im Shop, im Warenkorb und an der Kasse einen Hinweis, und die Bestellbestätigung erwähnt ihn. Ab diesem Tag verschwindet er von selbst. Leer: keine Versandpause.'
+    ShippingPauseMessageDescription: '{placeholder} wird durch „{resumes}“ ersetzt. Leer: „{default}“'
+    ShippingPauseDefault: 'Bestellungen verschicken wir erst wieder ab dem {date}. Sie können trotzdem wie gewohnt bestellen.'
+    DateFormat: dd.MM.y
+    InvalidEmail: '„{email}“ ist keine gültige E-Mail-Adresse.'
+    InvalidPackagingWeight: 'Bitte ein Gewicht ab 0 Gramm angeben.'
+    InvalidPause: '„{resumes}“ muss nach „{from}“ liegen.'

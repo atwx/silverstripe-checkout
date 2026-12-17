@@ -2,6 +2,7 @@
 
 namespace Atwx\Checkout\Service;
 
+use Atwx\Checkout\Model\CheckoutSettings;
 use Atwx\Checkout\Model\Order;
 use Atwx\Checkout\Model\Withdrawal;
 use Psr\Log\LoggerInterface;
@@ -27,8 +28,9 @@ use Throwable;
  *     shop_email: 'orders@example.com'  # string or list; empty: no notification
  *     send_customer_confirmation: true
  *
- * Projects can take the addresses from elsewhere (e.g. the SiteConfig) with an
- * extension: updateShopEmail(string|array &$to), updateFromAddress(string &$from).
+ * The addresses set in the CMS (CheckoutSettings: ShopEmail, ShopEmailFrom) come
+ * before the config. Projects can take them from elsewhere with an extension:
+ * updateShopEmail(string|array &$to), updateFromAddress(string &$from).
  *
  * Failures are logged, never thrown: a mail problem must not break the checkout.
  */
@@ -89,7 +91,7 @@ class OrderMailer
 
     private function shopEmail(): string|array
     {
-        $to = static::config()->get('shop_email');
+        $to = CheckoutSettings::current()->getShopEmails() ?: static::config()->get('shop_email');
         $this->extend('updateShopEmail', $to);
         return $to ?: '';
     }
@@ -104,7 +106,7 @@ class OrderMailer
                 ->setData($data + [
                     'SiteConfig' => class_exists(SiteConfig::class) ? SiteConfig::current_site_config() : null,
                 ]);
-            $from = (string) static::config()->get('from');
+            $from = (string) (CheckoutSettings::current()->ShopEmailFrom ?: static::config()->get('from'));
             $this->extend('updateFromAddress', $from);
             if ($from) {
                 $email->setFrom($from);

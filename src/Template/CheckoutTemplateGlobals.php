@@ -3,8 +3,10 @@
 namespace Atwx\Checkout\Template;
 
 use Atwx\Checkout\Control\CartController;
+use Atwx\Checkout\Model\CheckoutSettings;
 use Atwx\Checkout\Service\CartService;
 use Atwx\Checkout\Service\CheckoutLinks;
+use SilverStripe\ORM\FieldType\DBText;
 use SilverStripe\View\TemplateGlobalProvider;
 
 /**
@@ -17,6 +19,7 @@ use SilverStripe\View\TemplateGlobalProvider;
  *   $CheckoutPrivacyLink    privacy policy page, or null
  *   $CheckoutCartCookie     name of the cookie holding the item count
  *   $CheckoutMaxQuantity    upper bound for quantity fields
+ *   $CheckoutShippingNotice notice of a shipping pause (CheckoutSettings), or null
  */
 class CheckoutTemplateGlobals implements TemplateGlobalProvider
 {
@@ -33,6 +36,7 @@ class CheckoutTemplateGlobals implements TemplateGlobalProvider
             'CheckoutMaxQuantity' => 'maxQuantity',
             'CheckoutDiscountCodes' => 'discountCodes',
             'CheckoutAccountLink' => 'accountLink',
+            'CheckoutShippingNotice' => 'shippingNotice',
         ];
     }
 
@@ -74,6 +78,11 @@ class CheckoutTemplateGlobals implements TemplateGlobalProvider
     public static function maxQuantity(): int
     {
         return CartService::singleton()->maxQuantity();
+    }
+
+    public static function shippingNotice(): ?DBText
+    {
+        return CheckoutSettings::current()->ShippingNotice();
     }
 
     public static function accountLink(): ?string

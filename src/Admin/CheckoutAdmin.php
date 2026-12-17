@@ -2,6 +2,7 @@
 
 namespace Atwx\Checkout\Admin;
 
+use Atwx\Checkout\Model\CheckoutSettings;
 use Atwx\Checkout\Model\Discount;
 use Atwx\Checkout\Model\Order;
 use Atwx\Checkout\Model\Payment;
@@ -13,7 +14,11 @@ use SilverStripe\Admin\ModelAdmin;
 use SilverStripe\Control\Director;
 use SilverStripe\ORM\DataObject;
 use Throwable;
+use SilverStripe\Forms\FieldList;
+use SilverStripe\Forms\Form;
+use SilverStripe\Forms\FormAction;
 use SilverStripe\Forms\GridField\GridFieldDataColumns;
+use SilverStripe\Forms\HiddenField;
 use SilverStripe\Forms\GridField\GridFieldDetailForm;
 use SilverStripe\ORM\DataList;
 
@@ -37,6 +42,9 @@ class CheckoutAdmin extends ModelAdmin
             'title' => 'Customers',
         ],
     ];
+
+    /** Tab "Settings" with the shop settings (CheckoutSettings), as a form. */
+    private static bool $show_settings = false;
 
     private static string $url_segment = 'checkout';
 
@@ -68,6 +76,12 @@ class CheckoutAdmin extends ModelAdmin
         if (isset($models['customers'])) {
             $models['customers']['title'] = _t(self::class . '.Customers', 'Customers');
         }
+        if (static::config()->get('show_settings')) {
+            $models['settings'] = [
+                'dataClass' => CheckoutSettings::class,
+                'title' => _t(self::class . '.Settings', 'Settings'),
+            ];
+        }
         return $models;
     }
 
@@ -87,6 +101,9 @@ class CheckoutAdmin extends ModelAdmin
     public function getEditForm($id = null, $fields = null)
     {
         $form = parent::getEditForm($id, $fields);
+        if ($this->modelTab === 'settings') {
+            return $this->settingsForm($form);
+        }
         if ($this->modelTab !== 'customers') {
             return $form;
         }
@@ -120,6 +137,37 @@ class CheckoutAdmin extends ModelAdmin
             }
         );
 
+        return $form;
+    }
+
+    /**
+     * The settings tab as a form instead of a list. Saving goes through
+     * LeftAndMain::save(), which writes the record of the tab's class by the submitted ID.
+     */
+    private function settingsForm(Form $form): Form
+    {
+        $settings = CheckoutSettings::current();
+        if (!$settings->canView()) {
+            $form->setFields(FieldList::create());
+            $form->setActions(FieldList::create());
+            return $form;
+        }
+        $fields = $settings->getSettingsFields();
+        $fields->push(HiddenField::create('ID'));
+        $form->setFields($fields);
+
+        $actions = FieldList::create();
+        if ($settings->canEdit()) {
+            $actions->push(
+                FormAction::create('save', _t(self::class . '.Save', 'Save'))
+                    ->addExtraClass('btn btn-primary')
+                    ->setIcon('save')
+            );
+        } else {
+            $form->makeReadonly();
+        }
+        $form->setActions($actions);
+        $form->loadDataFrom($settings);
         return $form;
     }
 }

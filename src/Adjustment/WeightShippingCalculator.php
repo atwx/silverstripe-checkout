@@ -2,6 +2,7 @@
 
 namespace Atwx\Checkout\Adjustment;
 
+use Atwx\Checkout\Model\CheckoutSettings;
 use Atwx\Checkout\Model\Order;
 use Atwx\Checkout\Model\OrderAdjustment;
 use Atwx\Checkout\Model\ShippingRate;
@@ -17,7 +18,8 @@ use SilverStripe\Core\Injector\Injectable;
  *   Atwx\Checkout\Adjustment\WeightShippingCalculator:
  *     free_shipping_from: 0   # goods value (after discounts) from which shipping is free; 0 = never
  *
- * Item weights come from the purchasables, see PurchasableExtension::getPurchasableWeight().
+ * Item weights come from the purchasables, see PurchasableExtension::getPurchasableWeight();
+ * the weight of the packaging (CheckoutSettings.PackagingWeightGrams) is added once.
  */
 class WeightShippingCalculator implements AdjustmentCalculator
 {
@@ -26,9 +28,19 @@ class WeightShippingCalculator implements AdjustmentCalculator
 
     private static float $free_shipping_from = 0;
 
-    public function calculate(Order $cart, array $previous): array
+    /** Weight of the parcel in grams: the items plus the packaging; 0 without items to ship. */
+    protected function shipmentWeight(Order $cart): int
     {
         $weight = $cart->getWeight();
+        if ($weight <= 0) {
+            return 0;
+        }
+        return $weight + max(0, (int) CheckoutSettings::current()->PackagingWeightGrams);
+    }
+
+    public function calculate(Order $cart, array $previous): array
+    {
+        $weight = $this->shipmentWeight($cart);
         if ($weight <= 0) {
             return [];
         }
