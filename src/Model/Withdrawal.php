@@ -13,6 +13,8 @@ use SilverStripe\Forms\HiddenField;
 use SilverStripe\Forms\LiteralField;
 use SilverStripe\Forms\NumericField;
 use SilverStripe\Forms\ReadonlyField;
+use SilverStripe\Forms\SearchableDropdownField;
+use SilverStripe\Core\Validation\ValidationResult;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\View\Requirements;
 use Symbiote\GridFieldExtensions\GridFieldEditableColumns;
@@ -23,7 +25,9 @@ use SilverStripe\Security\Permission;
  * A withdrawal ("Widerruf") declared with the withdrawal function, see
  * WithdrawalService. Name, Email, OrderNumber, Items and ReceivedAt are what
  * the customer sent and are kept as sent; Order and Member are matched where
- * possible. Staff mark it as processed and add notes.
+ * possible. Staff mark it as processed and add notes. While no order is
+ * matched, staff can assign one by hand (e.g. the customer used another email
+ * address); once assigned it stays read-only.
  *
  * Item cancellation (opt-in, Withdrawal.item_cancellation, needs
  * symbiote/silverstripe-gridfieldextensions): below the withdrawal the staff set
@@ -136,13 +140,67 @@ class Withdrawal extends DataObject
     {
         $this->beforeUpdateCMSFields(function (FieldList $fields) {
             // The declaration stays as the customer sent it.
-            $fields->makeFieldReadonly(['Name', 'Email', 'OrderNumber', 'Items', 'ReceivedAt', 'ReceiptSent', 'OrderID', 'MemberID']);
+            $fields->makeFieldReadonly(['Name', 'Email', 'OrderNumber', 'Items', 'ReceivedAt', 'ReceiptSent', 'MemberID']);
+            if ($this->OrderID) {
+                $fields->makeFieldReadonly('OrderID');
+            } else {
+                $fields->replaceField('OrderID', $this->orderAssignField());
+            }
             $fields->removeByName('CancellationRecorded');
             if (static::itemCancellationEnabled() && class_exists(GridFieldEditableColumns::class)) {
                 $this->addCancellationFields($fields);
             }
         });
         return parent::getCMSFields();
+    }
+
+    /** An assigned order has to be a placed one, not a cart. */
+    public function validate(): ValidationResult
+    {
+        $result = parent::validate();
+        if ($this->OrderID && $this->isChanged('OrderID')) {
+            $order = Order::get()->byID($this->OrderID);
+            if (!$order || $order->isCart()) {
+                $result->addFieldError('OrderID', _t(self::class . '.OrderInvalid', 'Please choose a placed order.'));
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * Search for a placed order by its number, for a withdrawal without one. The
+     * description tells whose order the stated number is, so staff only assign it
+     * when it belongs to the declarant.
+     */
+    private function orderAssignField(): SearchableDropdownField
+    {
+        $field = SearchableDropdownField::create(
+            'OrderID',
+            $this->fieldLabel('Order'),
+            Order::get()->exclude('Status', Order::STATUS_CART)->sort('PlacedAt', 'DESC'),
+            null,
+            'OrderNumber'
+        )
+            ->setIsLazyLoaded(true)
+            ->setPlaceholder(_t(self::class . '.OrderSearch', 'Search by order number …'));
+
+        $number = trim((string) $this->OrderNumber);
+        $stated = $number === '' ? null : Order::get()
+            ->filter('OrderNumber', $number)
+            ->exclude('Status', Order::STATUS_CART)
+            ->first();
+        $hint = $stated
+            ? _t(self::class . '.OrderStated', 'Order {number} was placed with {email}, the withdrawal was declared with {declared}.', [
+                'number' => $stated->OrderNumber,
+                'email' => $stated->CustomerEmail ?: '–',
+                'declared' => $this->Email ?: '–',
+            ])
+            : _t(self::class . '.OrderNotFound', 'There is no order with the stated number.');
+
+        return $field->setDescription($hint . ' ' . _t(
+            self::class . '.OrderAssignHelp',
+            'No order was assigned automatically, because order number and email address (or customer account) do not belong together. Assign one only if it belongs to the declarant; it cannot be changed afterwards.'
+        ));
     }
 
     /** "Processed" decides whether the cancelled copies are back in stock. */
@@ -200,7 +258,7 @@ class Withdrawal extends DataObject
         if (!$order || !$order->exists()) {
             $main->unshift($this->warning('OrderItemsMissing', _t(
                 self::class . '.NoOrder',
-                'No order assigned: order number and email address of the withdrawal match no order. The items cannot be cancelled here.'
+                'No order assigned: order number and email address of the withdrawal match no order. Assign the order below and save the withdrawal, then its items can be cancelled here.'
             )));
             return;
         }

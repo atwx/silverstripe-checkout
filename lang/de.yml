@@ -163,9 +163,14 @@ de:
     db_InternalNote: 'Interne Notiz'
     has_one_Order: Bestellung
     has_one_Member: Kundenkonto
+    OrderInvalid: 'Bitte wählen Sie eine abgeschlossene Bestellung.'
+    OrderSearch: 'Nach Bestellnummer suchen …'
+    OrderStated: 'Die Bestellung {number} wurde mit {email} aufgegeben, der Widerruf mit {declared} erklärt.'
+    OrderNotFound: 'Zur angegebenen Bestellnummer gibt es keine Bestellung.'
+    OrderAssignHelp: 'Es wurde keine Bestellung automatisch zugeordnet, weil Bestellnummer und E-Mail-Adresse (bzw. Kundenkonto) nicht zusammenpassen. Ordnen Sie eine Bestellung nur zu, wenn sie zur widerrufenden Person gehört; danach lässt sie sich nicht mehr ändern.'
     db_CancellationRecorded: 'Stornierung erfasst'
     Customer: 'der Kunde oder die Kundin'
-    NoOrder: 'Keine Bestellung zugeordnet: Bestellnummer und E-Mail-Adresse des Widerrufs passen zu keiner Bestellung. Die Artikel können daher hier nicht storniert werden.'
+    NoOrder: 'Keine Bestellung zugeordnet: Bestellnummer und E-Mail-Adresse des Widerrufs passen zu keiner Bestellung. Ordnen Sie die Bestellung unten zu und speichern Sie den Widerruf, dann können ihre Artikel hier storniert werden.'
     Item: Artikel
     Ordered: Bestellt
     ItemsTitle: 'Artikel der Bestellung {number}'
