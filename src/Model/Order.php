@@ -576,4 +576,23 @@ class Order extends DataObject
         $this->write();
         $this->extend('onOrderRefunded');
     }
+
+    /**
+     * Shop staff (access to CheckoutAdmin) see and edit orders. Orders come from
+     * the checkout only; deleting stays with admins, the records are kept.
+     */
+    public function canView($member = null)
+    {
+        return CheckoutAdmin::canManage($member) || parent::canView($member);
+    }
+
+    public function canEdit($member = null)
+    {
+        return CheckoutAdmin::canManage($member) || parent::canEdit($member);
+    }
+
+    public function canCreate($member = null, $context = [])
+    {
+        return false;
+    }
 }

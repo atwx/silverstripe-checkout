@@ -2,6 +2,7 @@
 
 namespace Atwx\Checkout\Model;
 
+use Atwx\Checkout\Admin\CheckoutAdmin;
 use Atwx\Checkout\Payment\GatewayRegistry;
 use Atwx\Checkout\Payment\PaymentStatus;
 use Atwx\Checkout\Service\OrderService;
@@ -125,5 +126,16 @@ class Payment extends DataObject
             return $order->OrderNumber ?: ('Order #' . $order->ID);
         }
         return 'Payment #' . $this->ID;
+    }
+
+    /** Shop staff (access to CheckoutAdmin) see and edit it; adding and deleting stays with admins. */
+    public function canView($member = null)
+    {
+        return CheckoutAdmin::canManage($member) || parent::canView($member);
+    }
+
+    public function canEdit($member = null)
+    {
+        return CheckoutAdmin::canManage($member) || parent::canEdit($member);
     }
 }

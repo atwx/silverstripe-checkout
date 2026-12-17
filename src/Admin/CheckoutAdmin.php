@@ -11,6 +11,7 @@ use Atwx\Checkout\Model\ShippingZone;
 use Atwx\Checkout\Model\Withdrawal;
 use Atwx\Checkout\Service\CustomerService;
 use SilverStripe\Security\Member;
+use SilverStripe\Security\Permission;
 use SilverStripe\Admin\ModelAdmin;
 use SilverStripe\Control\Director;
 use SilverStripe\ORM\DataObject;
@@ -57,6 +58,12 @@ class CheckoutAdmin extends ModelAdmin
      * Absolute link to a record of this section (order, withdrawal, ...), for
      * the notification mails; null for unsaved records or unmanaged classes.
      */
+    /** Whoever may open this CMS section manages the shop: orders, payments, customers etc. */
+    public static function canManage(?Member $member = null): bool
+    {
+        return Permission::check('CMS_ACCESS_' . self::class, 'any', $member);
+    }
+
     public static function absoluteEditLink(DataObject $record): ?string
     {
         if (!$record->isInDB()) {

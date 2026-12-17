@@ -2,6 +2,7 @@
 
 namespace Atwx\Checkout\Model;
 
+use Atwx\Checkout\Admin\CheckoutAdmin;
 use Atwx\Checkout\Service\OrderService;
 use SilverStripe\Forms\FieldList;
 use SilverStripe\Forms\ReadonlyField;
@@ -94,5 +95,16 @@ class OrderAdjustment extends DataObject
     public function signature(): string
     {
         return implode('|', [$this->Type, $this->Title, number_format((float) $this->Amount, 2, '.', ''), $this->Reference]);
+    }
+
+    /** Shop staff (access to CheckoutAdmin) see and edit it; adding and deleting stays with admins. */
+    public function canView($member = null)
+    {
+        return CheckoutAdmin::canManage($member) || parent::canView($member);
+    }
+
+    public function canEdit($member = null)
+    {
+        return CheckoutAdmin::canManage($member) || parent::canEdit($member);
     }
 }

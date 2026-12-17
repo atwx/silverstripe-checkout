@@ -2,6 +2,7 @@
 
 namespace Atwx\Checkout\Model;
 
+use Atwx\Checkout\Admin\CheckoutAdmin;
 use Locale;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\ORM\FieldType\DBField;
@@ -140,5 +141,16 @@ class Address extends DataObject
     {
         $html = implode('<br>', array_map(fn ($line) => htmlspecialchars($line, ENT_QUOTES), $this->getLines()));
         return DBField::create_field('HTMLFragment', $html);
+    }
+
+    /** Shop staff (access to CheckoutAdmin) see and edit it; adding and deleting stays with admins. */
+    public function canView($member = null)
+    {
+        return CheckoutAdmin::canManage($member) || parent::canView($member);
+    }
+
+    public function canEdit($member = null)
+    {
+        return CheckoutAdmin::canManage($member) || parent::canEdit($member);
     }
 }

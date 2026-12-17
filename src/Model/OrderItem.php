@@ -112,6 +112,12 @@ class OrderItem extends DataObject
         }
     }
 
+    /** Shop staff (access to CheckoutAdmin) see the items of the orders. */
+    public function canView($member = null)
+    {
+        return CheckoutAdmin::canManage($member) || parent::canView($member);
+    }
+
     /** With item cancellation, whoever handles the withdrawals may record cancelled copies. */
     public function canEdit($member = null)
     {

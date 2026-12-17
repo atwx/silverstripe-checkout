@@ -2,16 +2,20 @@
 
 namespace Atwx\Checkout\Extension;
 
+use Atwx\Checkout\Admin\CheckoutAdmin;
 use Atwx\Checkout\Model\Address;
 use Atwx\Checkout\Model\Order;
 use Atwx\Checkout\Service\CustomerService;
 use SilverStripe\Core\Extension;
 use SilverStripe\ORM\DataList;
 use SilverStripe\Security\Member;
+use SilverStripe\Security\Permission;
 
 /**
  * Shop data on members: the addresses the customer keeps in the account
- * (prefilled in the checkout) and their orders.
+ * (prefilled in the checkout) and their orders. Shop staff (access to
+ * CheckoutAdmin) may see and edit customer accounts, but never an account with
+ * CMS access: staff and admins stay with the security section.
  *
  * @property int $BillingAddressID
  * @property int $ShippingAddressID
@@ -53,5 +57,24 @@ class CustomerExtension extends Extension
     public function updateCMSFields(\SilverStripe\Forms\FieldList $fields): void
     {
         $fields->removeByName(['BillingAddressID', 'ShippingAddressID']);
+    }
+
+    public function canView($member = null): ?bool
+    {
+        return $this->isManagedByShopStaff($member) ? true : null;
+    }
+
+    public function canEdit($member = null): ?bool
+    {
+        return $this->isManagedByShopStaff($member) ? true : null;
+    }
+
+    /** A customer account without CMS access, and the given member may manage the shop. */
+    private function isManagedByShopStaff($member): bool
+    {
+        $owner = $this->getOwner();
+        return $owner->exists()
+            && CheckoutAdmin::canManage($member)
+            && !Permission::checkMember($owner, 'CMS_ACCESS');
     }
 }
