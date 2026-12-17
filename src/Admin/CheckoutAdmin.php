@@ -10,6 +10,9 @@ use Atwx\Checkout\Model\Withdrawal;
 use Atwx\Checkout\Service\CustomerService;
 use SilverStripe\Security\Member;
 use SilverStripe\Admin\ModelAdmin;
+use SilverStripe\Control\Director;
+use SilverStripe\ORM\DataObject;
+use Throwable;
 use SilverStripe\Forms\GridField\GridFieldDataColumns;
 use SilverStripe\Forms\GridField\GridFieldDetailForm;
 use SilverStripe\ORM\DataList;
@@ -30,15 +33,43 @@ class CheckoutAdmin extends ModelAdmin
         Withdrawal::class,
         'customers' => [
             'dataClass' => Member::class,
-            'title' => 'Kunden',
+            // Translated in getManagedModels() (CheckoutAdmin.Customers)
+            'title' => 'Customers',
         ],
     ];
 
     private static string $url_segment = 'checkout';
 
-    private static string $menu_title = 'Bestellungen';
+    private static string $menu_title = 'Orders';
 
     private static string $menu_icon_class = 'font-icon-list';
+
+    /**
+     * Absolute link to a record of this section (order, withdrawal, ...), for
+     * the notification mails; null for unsaved records or unmanaged classes.
+     */
+    public static function absoluteEditLink(DataObject $record): ?string
+    {
+        if (!$record->isInDB()) {
+            return null;
+        }
+        try {
+            $link = static::singleton()->getCMSEditLinkForManagedDataObject($record);
+        } catch (Throwable) {
+            return null;
+        }
+        return $link ? Director::absoluteURL($link) : null;
+    }
+
+    /** The customers tab is not a class of its own: its title is translated here. */
+    public function getManagedModels(): array
+    {
+        $models = parent::getManagedModels();
+        if (isset($models['customers'])) {
+            $models['customers']['title'] = _t(self::class . '.Customers', 'Customers');
+        }
+        return $models;
+    }
 
     public function getList(): DataList
     {
@@ -66,11 +97,11 @@ class CheckoutAdmin extends ModelAdmin
         $customerGroup = CustomerService::singleton()->customerGroup();
 
         $config->getComponentByType(GridFieldDataColumns::class)?->setDisplayFields([
-            'FirstName' => _t(self::class . '.FirstName', 'Vorname'),
-            'Surname' => _t(self::class . '.Surname', 'Nachname'),
-            'Email' => _t(self::class . '.Email', 'E-Mail'),
-            'CustomerGroups' => _t(self::class . '.CustomerGroups', 'Kundengruppen'),
-            'Created.Nice' => _t(self::class . '.Registered', 'Registriert'),
+            'FirstName' => _t(self::class . '.FirstName', 'First name'),
+            'Surname' => _t(self::class . '.Surname', 'Surname'),
+            'Email' => _t(self::class . '.Email', 'Email'),
+            'CustomerGroups' => _t(self::class . '.CustomerGroups', 'Customer groups'),
+            'Created.Nice' => _t(self::class . '.Registered', 'Registered'),
         ])->setFieldFormatting([
             // Groups besides the customer group, e.g. a discount group.
             'CustomerGroups' => fn ($value, Member $member) => implode(

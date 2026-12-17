@@ -34,9 +34,9 @@ class Discount extends DataObject
 {
     private static string $table_name = 'Atwx_Checkout_Discount';
 
-    private static string $singular_name = 'Rabatt';
+    private static string $singular_name = 'Discount';
 
-    private static string $plural_name = 'Rabatte';
+    private static string $plural_name = 'Discounts';
 
     private static array $db = [
         'Title' => 'Varchar(255)',
@@ -59,24 +59,25 @@ class Discount extends DataObject
         'Code' => true,
     ];
 
+    // Labels from fieldLabels(), translatable (lang/).
     private static array $summary_fields = [
-        'Title' => 'Titel',
-        'Code' => 'Code',
-        'PercentLabel' => 'Rabatt',
-        'GroupNames' => 'Gruppen',
-        'ValidityLabel' => 'Gültig',
-        'Active.Nice' => 'Aktiv',
+        'Title',
+        'Code',
+        'PercentLabel',
+        'GroupNames',
+        'ValidityLabel',
+        'Active.Nice',
     ];
 
-    private static array $field_labels = [
-        'Title' => 'Titel',
-        'Code' => 'Rabattcode',
-        'Percent' => 'Rabatt in %',
-        'ValidFrom' => 'Gültig ab',
-        'ValidUntil' => 'Gültig bis',
-        'Active' => 'Aktiv',
-        'Groups' => 'Kundengruppen',
-    ];
+    public function fieldLabels($includerelations = true)
+    {
+        $labels = parent::fieldLabels($includerelations);
+        $labels['PercentLabel'] = _t(self::class . '.PercentLabel', 'Discount');
+        $labels['GroupNames'] = _t(self::class . '.GroupNames', 'Groups');
+        $labels['ValidityLabel'] = _t(self::class . '.ValidityLabel', 'Valid');
+        $labels['Active.Nice'] = $labels['Active'];
+        return $labels;
+    }
 
     public function getCMSFields(): FieldList
     {
@@ -84,7 +85,7 @@ class Discount extends DataObject
         $fields->removeByName('Groups');
         $fields->dataFieldByName('Code')?->setDescription(_t(
             self::class . '.CodeDescription',
-            'Leer lassen für einen Kundengruppen-Rabatt, der angemeldeten Mitgliedern der Gruppen automatisch gewährt wird.'
+            'Leave empty for a customer group discount, given automatically to logged-in members of the groups.'
         ));
         $fields->addFieldToTab('Root.Main', CheckboxSetField::create(
             'Groups',
@@ -92,7 +93,7 @@ class Discount extends DataObject
             Group::get()->map('ID', 'Title')
         )->setDescription(_t(
             self::class . '.GroupsDescription',
-            'Mit Code: nur für Mitglieder dieser Gruppen (leer = für alle). Ohne Code: wer den Rabatt automatisch erhält.'
+            'With a code: only for members of these groups (empty = for everyone). Without a code: who gets the discount automatically.'
         )));
         return $fields;
     }
@@ -104,14 +105,14 @@ class Discount extends DataObject
         if ($this->Code !== '') {
             $duplicate = self::get()->filter('Code', $this->Code)->exclude('ID', (int) $this->ID)->exists();
             if ($duplicate) {
-                $result->addFieldError('Code', _t(self::class . '.DuplicateCode', 'Diesen Rabattcode gibt es schon.'));
+                $result->addFieldError('Code', _t(self::class . '.DuplicateCode', 'This discount code already exists.'));
             }
         }
         if ((float) $this->Percent <= 0 || (float) $this->Percent > 100) {
-            $result->addFieldError('Percent', _t(self::class . '.InvalidPercent', 'Bitte einen Wert zwischen 0 und 100 angeben.'));
+            $result->addFieldError('Percent', _t(self::class . '.InvalidPercent', 'Please enter a value between 0 and 100.'));
         }
         if ($this->ValidFrom && $this->ValidUntil && $this->ValidUntil < $this->ValidFrom) {
-            $result->addFieldError('ValidUntil', _t(self::class . '.InvalidRange', '„Gültig bis“ liegt vor „Gültig ab“.'));
+            $result->addFieldError('ValidUntil', _t(self::class . '.InvalidRange', '"Valid until" is before "Valid from".'));
         }
         return $result;
     }
@@ -189,12 +190,12 @@ class Discount extends DataObject
             return $from . ' – ' . $until;
         }
         if ($from) {
-            return _t(self::class . '.From', 'ab {date}', ['date' => $from]);
+            return _t(self::class . '.From', 'from {date}', ['date' => $from]);
         }
         if ($until) {
-            return _t(self::class . '.Until', 'bis {date}', ['date' => $until]);
+            return _t(self::class . '.Until', 'until {date}', ['date' => $until]);
         }
-        return _t(self::class . '.Always', 'unbegrenzt');
+        return _t(self::class . '.Always', 'unlimited');
     }
 
     public function canView($member = null)

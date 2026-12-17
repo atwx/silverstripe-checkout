@@ -47,13 +47,20 @@ class Address extends DataObject
     public const REQUIRED_FIELDS = ['FirstName', 'Surname', 'Street', 'PostalCode', 'City', 'Country'];
 
     private static array $summary_fields = [
-        'Name' => 'Name',
-        'Street' => 'Street',
-        'PostalCode' => 'Postal code',
-        'City' => 'City',
+        'Name',
+        'Street',
+        'PostalCode',
+        'City',
     ];
 
     /** Build an (unsaved) address from submitted data, e.g. 'BillingFirstName' for prefix 'Billing'. */
+    public function fieldLabels($includerelations = true)
+    {
+        $labels = parent::fieldLabels($includerelations);
+        $labels['Name'] = _t(self::class . '.Name', 'Name');
+        return $labels;
+    }
+
     public static function fromData(array $data, string $prefix = ''): static
     {
         $address = static::create();

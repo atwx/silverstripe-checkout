@@ -2,8 +2,14 @@
 
 namespace Atwx\Checkout\Model;
 
+use Atwx\Checkout\Payment\GatewayRegistry;
+use Atwx\Checkout\Payment\PaymentStatus;
 use Atwx\Checkout\Service\OrderService;
+use SilverStripe\Forms\DropdownField;
+use SilverStripe\Forms\FieldList;
+use SilverStripe\Forms\ReadonlyField;
 use SilverStripe\ORM\DataObject;
+use Throwable;
 
 /**
  * A single payment transaction. An Order can have several Payments
@@ -40,17 +46,71 @@ class Payment extends DataObject
 
     private static string $default_sort = 'Created DESC';
 
+    // Labels from fieldLabels(), translatable (lang/).
     private static array $summary_fields = [
-        'Created' => 'Date',
-        'GatewayCode' => 'Gateway',
-        'GatewayPaymentID' => 'Gateway ID',
-        'Status' => 'Status',
-        'AmountFormatted' => 'Amount',
+        'Created',
+        'GatewayLabel',
+        'GatewayPaymentID',
+        'StatusLabel',
+        'AmountFormatted',
+    ];
+
+    private static array $searchable_fields = [
+        'GatewayPaymentID',
+        'Status',
     ];
 
     private static array $indexes = [
         'GatewayPaymentID' => true,
     ];
+
+    public function fieldLabels($includerelations = true)
+    {
+        $labels = parent::fieldLabels($includerelations);
+        $labels['Created'] = _t(self::class . '.Created', 'Date');
+        $labels['GatewayLabel'] = $labels['GatewayCode'];
+        $labels['StatusLabel'] = $labels['Status'];
+        $labels['AmountFormatted'] = $labels['Amount'];
+        return $labels;
+    }
+
+    public function searchableFields()
+    {
+        $fields = parent::searchableFields();
+        if (isset($fields['Status'])) {
+            $fields['Status']['field'] = DropdownField::create('Status', $this->fieldLabel('Status'), PaymentStatus::labels())
+                ->setEmptyString(_t(Order::class . '.Any', 'Any'));
+        }
+        return $fields;
+    }
+
+    public function getCMSFields(): FieldList
+    {
+        $this->beforeUpdateCMSFields(function (FieldList $fields) {
+            $fields->replaceField('GatewayCode', ReadonlyField::create('GatewayLabel', $this->fieldLabel('GatewayCode'), $this->getGatewayLabel()));
+            $fields->replaceField('Status', ReadonlyField::create('StatusLabel', $this->fieldLabel('Status'), $this->getStatusLabel()));
+        });
+        return parent::getCMSFields();
+    }
+
+    public function getStatusLabel(): string
+    {
+        return PaymentStatus::tryFrom((string) $this->Status)?->label() ?? (string) $this->Status;
+    }
+
+    /** Name of the payment method instead of its code, e.g. "Kauf auf Rechnung". */
+    public function getGatewayLabel(): string
+    {
+        $code = (string) $this->GatewayCode;
+        if ($code === '') {
+            return '';
+        }
+        try {
+            return GatewayRegistry::get($code)->getLabel();
+        } catch (Throwable) {
+            return $code;
+        }
+    }
 
     public function AmountFormatted(): string
     {

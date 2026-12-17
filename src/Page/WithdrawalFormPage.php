@@ -24,11 +24,11 @@ class WithdrawalFormPage extends Page
 {
     private static string $table_name = 'Atwx_Checkout_WithdrawalFormPage';
 
-    private static string $singular_name = 'Widerrufsformular';
+    private static string $singular_name = 'Withdrawal form';
 
-    private static string $plural_name = 'Widerrufsformulare';
+    private static string $plural_name = 'Withdrawal forms';
 
-    private static string $class_description = 'Widerrufsfunktion des Shops („Vertrag widerrufen“)';
+    private static string $class_description = 'Withdrawal function of the shop ("Withdraw from contract")';
 
     private static string $cms_icon_class = 'font-icon-back-in-time';
 
@@ -45,8 +45,8 @@ class WithdrawalFormPage extends Page
             return;
         }
         $page = self::create();
-        $page->Title = _t(self::class . '.DefaultTitle', 'Vertrag widerrufen');
-        $page->URLSegment = _t(self::class . '.DefaultURLSegment', 'vertrag-widerrufen');
+        $page->Title = _t(self::class . '.DefaultTitle', 'Withdraw from contract');
+        $page->URLSegment = _t(self::class . '.DefaultURLSegment', 'withdraw-from-contract');
         $page->write();
         $page->publishSingle();
         DB::alteration_message('Withdrawal form page created', 'created');

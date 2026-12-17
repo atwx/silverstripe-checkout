@@ -36,6 +36,24 @@ enum PaymentStatus: string
         return $this === self::Open;
     }
 
+    /** Translated label for the CMS, e.g. "Bezahlt". */
+    public function label(): string
+    {
+        return _t(self::class . '.' . $this->value, ucfirst($this->value));
+    }
+
+    /**
+     * @return array<string, string> status value => translated label
+     */
+    public static function labels(): array
+    {
+        $labels = [];
+        foreach (self::cases() as $case) {
+            $labels[$case->value] = $case->label();
+        }
+        return $labels;
+    }
+
     public function isFinal(): bool
     {
         return in_array($this, [self::Paid, self::Failed, self::Cancelled, self::Refunded], true);

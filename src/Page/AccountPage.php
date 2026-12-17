@@ -20,11 +20,11 @@ class AccountPage extends Page
 {
     private static string $table_name = 'Atwx_Checkout_AccountPage';
 
-    private static string $singular_name = 'Kundenkonto';
+    private static string $singular_name = 'Customer account';
 
-    private static string $plural_name = 'Kundenkonten';
+    private static string $plural_name = 'Customer accounts';
 
-    private static string $class_description = 'Anmeldung und Kundenkonto des Shops';
+    private static string $class_description = 'Login and customer account of the shop';
 
     private static string $cms_icon_class = 'font-icon-torso';
 
@@ -42,8 +42,8 @@ class AccountPage extends Page
             return;
         }
         $page = self::create();
-        $page->Title = _t(self::class . '.DefaultTitle', 'Kundenkonto');
-        $page->URLSegment = _t(self::class . '.DefaultURLSegment', 'kundenkonto');
+        $page->Title = _t(self::class . '.DefaultTitle', 'Customer account');
+        $page->URLSegment = _t(self::class . '.DefaultURLSegment', 'account');
         $page->write();
         $page->publishSingle();
         DB::alteration_message('Account page created', 'created');

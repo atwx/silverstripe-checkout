@@ -34,13 +34,13 @@ class StockExtension extends Extension
 
     public function updateCMSFields(FieldList $fields): void
     {
-        $fields->dataFieldByName('TrackStock')?->setTitle(_t(self::class . '.TrackStock', 'Bestand führen'));
+        $fields->dataFieldByName('TrackStock')?->setTitle(_t(self::class . '.TrackStock', 'Track stock'));
         $stock = $fields->dataFieldByName('Stock');
         if ($stock) {
-            $fields->replaceField('Stock', NumericField::create('Stock', _t(self::class . '.Stock', 'Bestand'))
+            $fields->replaceField('Stock', NumericField::create('Stock', _t(self::class . '.Stock', 'Stock'))
                 ->setDescription(_t(
                     self::class . '.StockDescription',
-                    'Vorrätige Exemplare. Wird bei jeder Bestellung verringert und bei Stornierung wieder erhöht. Bei 0 ist der Titel vergriffen.'
+                    'Copies in stock. Reduced with every order and increased again on cancellation. At 0 the item is sold out.'
                 )));
         }
     }

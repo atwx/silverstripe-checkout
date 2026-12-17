@@ -39,10 +39,17 @@ class OrderItem extends DataObject
     ];
 
     private static array $summary_fields = [
-        'TitleSnapshot' => 'Item',
-        'Quantity' => 'Qty',
-        'PriceFormatted' => 'Price',
+        'TitleSnapshot',
+        'Quantity',
+        'PriceFormatted',
     ];
+
+    public function fieldLabels($includerelations = true)
+    {
+        $labels = parent::fieldLabels($includerelations);
+        $labels['PriceFormatted'] = $labels['PriceSnapshot'];
+        return $labels;
+    }
 
     public function getTitle(): string
     {

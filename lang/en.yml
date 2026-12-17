@@ -1,0 +1,52 @@
+en:
+  # Only where the label made from the field name reads badly; the rest are the defaults in the code.
+  Atwx\Checkout\Model\Order:
+    db_CustomerName: Name
+    db_CustomerEmail: Email
+    db_CustomerPhone: Phone
+    db_CustomerNote: Note
+    db_ProcessingStatus: Processing
+    db_TotalAmount: Total
+    db_SuccessUrl: 'Return URL (success)'
+    db_CancelUrl: 'Return URL (cancel)'
+    db_StockDeducted: 'Stock deducted'
+    has_one_Member: 'Customer account'
+    has_many_Adjustments: 'Shipping and discounts'
+  Atwx\Checkout\Model\Payment:
+    db_GatewayCode: 'Payment method'
+    db_GatewayPaymentID: 'Transaction ID'
+    db_CheckoutUrl: 'Payment URL'
+    db_RawResponse: 'Response of the payment provider'
+  Atwx\Checkout\Model\OrderItem:
+    SINGULARNAME: Item
+    PLURALNAME: Items
+    PLURALS:
+      one: 'An item'
+      other: '{count} items'
+    db_TitleSnapshot: Item
+    db_PriceSnapshot: 'Unit price'
+    has_one_Purchasable: Product
+  Atwx\Checkout\Model\OrderAdjustment:
+    SINGULARNAME: 'Shipping/discount'
+    PLURALNAME: 'Shipping and discounts'
+    PLURALS:
+      one: 'An entry'
+      other: '{count} entries'
+  Atwx\Checkout\Model\Address:
+    PLURALNAME: Addresses
+    PLURALS:
+      one: 'An address'
+      other: '{count} addresses'
+    db_Street: 'Street and number'
+    db_AddressLine2: 'Address line 2'
+  Atwx\Checkout\Model\Discount:
+    db_Code: 'Discount code'
+    db_Percent: 'Discount in %'
+    many_many_Groups: 'Customer groups'
+  Atwx\Checkout\Model\ShippingRate:
+    db_MaxWeight: 'Up to weight (grams)'
+    db_Price: 'Shipping costs'
+  Atwx\Checkout\Model\Withdrawal:
+    db_OrderNumber: 'Order number (as given)'
+    db_Items: 'Items concerned'
+    has_one_Member: 'Customer account'

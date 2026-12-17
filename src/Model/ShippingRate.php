@@ -17,9 +17,9 @@ class ShippingRate extends DataObject
 {
     private static string $table_name = 'Atwx_Checkout_ShippingRate';
 
-    private static string $singular_name = 'Versandstaffel';
+    private static string $singular_name = 'Shipping rate';
 
-    private static string $plural_name = 'Versandkosten';
+    private static string $plural_name = 'Shipping rates';
 
     private static array $db = [
         'MaxWeight' => 'Int',
@@ -28,15 +28,19 @@ class ShippingRate extends DataObject
 
     private static string $default_sort = 'MaxWeight ASC';
 
+    // Labels from fieldLabels(), translatable (lang/).
     private static array $summary_fields = [
-        'MaxWeightLabel' => 'Bis Gewicht',
-        'PriceFormatted' => 'Versandkosten',
+        'MaxWeightLabel',
+        'PriceFormatted',
     ];
 
-    private static array $field_labels = [
-        'MaxWeight' => 'Bis Gewicht (Gramm)',
-        'Price' => 'Versandkosten',
-    ];
+    public function fieldLabels($includerelations = true)
+    {
+        $labels = parent::fieldLabels($includerelations);
+        $labels['MaxWeightLabel'] = _t(self::class . '.MaxWeightLabel', 'Up to weight');
+        $labels['PriceFormatted'] = $labels['Price'];
+        return $labels;
+    }
 
     public function getTitle(): string
     {
@@ -45,7 +49,7 @@ class ShippingRate extends DataObject
 
     public function getMaxWeightLabel(): string
     {
-        return _t(self::class . '.UpTo', 'bis {weight} g', ['weight' => number_format((int) $this->MaxWeight, 0, ',', '.')]);
+        return _t(self::class . '.UpTo', 'up to {weight} g', ['weight' => number_format((int) $this->MaxWeight, 0, ',', '.')]);
     }
 
     public function PriceFormatted(): string

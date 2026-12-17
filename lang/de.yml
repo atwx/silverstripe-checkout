@@ -1,0 +1,211 @@
+de:
+  Atwx\Checkout\Model\Order:
+    SINGULARNAME: Bestellung
+    PLURALNAME: Bestellungen
+    PLURALS:
+      one: 'Eine Bestellung'
+      other: '{count} Bestellungen'
+    db_OrderNumber: Bestellnummer
+    db_CustomerEmail: E-Mail
+    db_CustomerName: Name
+    db_CustomerPhone: Telefon
+    db_CustomerNote: Anmerkung
+    db_Status: Status
+    db_ProcessingStatus: Bearbeitung
+    db_TotalAmount: Gesamtbetrag
+    db_Currency: Währung
+    db_PlacedAt: 'Bestellt am'
+    db_CompletedAt: 'Abgeschlossen am'
+    db_SuccessUrl: 'Rücksprung-URL (Erfolg)'
+    db_CancelUrl: 'Rücksprung-URL (Abbruch)'
+    db_AccessToken: Zugriffsschlüssel
+    db_DiscountCode: Rabattcode
+    db_StockDeducted: 'Bestand abgebucht'
+    has_one_Member: Kundenkonto
+    has_one_BillingAddress: Rechnungsadresse
+    has_one_ShippingAddress: Lieferadresse
+    has_many_Items: Artikel
+    has_many_Adjustments: 'Versand und Rabatte'
+    has_many_Payments: Zahlungen
+    has_many_Withdrawals: Widerrufe
+    ProcessingStatusLabel: Bearbeitung
+    TotalFormatted: Summe
+    Any: Alle
+    Status_cart: Warenkorb
+    Status_pending: Ausstehend
+    Status_completed: Abgeschlossen
+    Status_cancelled: Storniert
+    Status_refunded: Erstattet
+    ProcessingStatus_new: Neu
+    ProcessingStatus_processing: 'In Bearbeitung'
+    ProcessingStatus_shipped: Versandt
+    ProcessingStatus_cancelled: Storniert
+  Atwx\Checkout\Model\Payment:
+    SINGULARNAME: Zahlung
+    PLURALNAME: Zahlungen
+    PLURALS:
+      one: 'Eine Zahlung'
+      other: '{count} Zahlungen'
+    db_GatewayCode: Zahlungsart
+    db_GatewayPaymentID: 'Transaktions-ID'
+    db_Status: Status
+    db_CheckoutUrl: 'Bezahl-URL'
+    db_Amount: Betrag
+    db_Currency: Währung
+    db_RawResponse: 'Antwort des Zahlungsanbieters'
+    db_InitiatedAt: 'Gestartet am'
+    db_CompletedAt: 'Abgeschlossen am'
+    has_one_Order: Bestellung
+    Created: Datum
+  Atwx\Checkout\Payment\PaymentStatus:
+    pending: Ausstehend
+    open: Offen
+    authorized: Autorisiert
+    paid: Bezahlt
+    failed: Fehlgeschlagen
+    cancelled: Abgebrochen
+    refunded: Erstattet
+  Atwx\Checkout\Model\OrderItem:
+    SINGULARNAME: Artikel
+    PLURALNAME: Artikel
+    PLURALS:
+      one: 'Ein Artikel'
+      other: '{count} Artikel'
+    db_Quantity: Menge
+    db_PriceSnapshot: Einzelpreis
+    db_TitleSnapshot: Artikel
+    has_one_Order: Bestellung
+    has_one_Purchasable: Produkt
+  Atwx\Checkout\Model\OrderAdjustment:
+    SINGULARNAME: 'Versand/Rabatt'
+    PLURALNAME: 'Versand und Rabatte'
+    PLURALS:
+      one: 'Ein Eintrag'
+      other: '{count} Einträge'
+    db_Type: Art
+    db_Title: Bezeichnung
+    db_Amount: Betrag
+    db_Reference: Referenz
+    db_Sort: Reihenfolge
+    has_one_Order: Bestellung
+    Type_shipping: Versand
+    Type_discount: Rabatt
+  Atwx\Checkout\Model\Address:
+    SINGULARNAME: Adresse
+    PLURALNAME: Adressen
+    PLURALS:
+      one: 'Eine Adresse'
+      other: '{count} Adressen'
+    db_Company: Firma
+    db_FirstName: Vorname
+    db_Surname: Nachname
+    db_Street: 'Straße und Hausnummer'
+    db_AddressLine2: Adresszusatz
+    db_PostalCode: PLZ
+    db_City: Ort
+    db_Country: Land
+    Name: Name
+  SilverStripe\Security\Member:
+    has_one_BillingAddress: Rechnungsadresse
+    has_one_ShippingAddress: Lieferadresse
+  Atwx\Checkout\Model\Discount:
+    SINGULARNAME: Rabatt
+    PLURALNAME: Rabatte
+    PLURALS:
+      one: 'Ein Rabatt'
+      other: '{count} Rabatte'
+    db_Title: Titel
+    db_Code: Rabattcode
+    db_Percent: 'Rabatt in %'
+    db_ValidFrom: 'Gültig ab'
+    db_ValidUntil: 'Gültig bis'
+    db_Active: Aktiv
+    many_many_Groups: Kundengruppen
+    PercentLabel: Rabatt
+    GroupNames: Gruppen
+    ValidityLabel: Gültig
+    CodeDescription: 'Leer lassen für einen Kundengruppen-Rabatt, der angemeldeten Mitgliedern der Gruppen automatisch gewährt wird.'
+    GroupsDescription: 'Mit Code: nur für Mitglieder dieser Gruppen (leer = für alle). Ohne Code: wer den Rabatt automatisch erhält.'
+    DuplicateCode: 'Diesen Rabattcode gibt es schon.'
+    InvalidPercent: 'Bitte einen Wert zwischen 0 und 100 angeben.'
+    InvalidRange: '„Gültig bis“ liegt vor „Gültig ab“.'
+    From: 'ab {date}'
+    Until: 'bis {date}'
+    Always: unbegrenzt
+  Atwx\Checkout\Model\ShippingRate:
+    SINGULARNAME: Versandstaffel
+    PLURALNAME: Versandkosten
+    PLURALS:
+      one: 'Eine Versandstaffel'
+      other: '{count} Versandstaffeln'
+    db_MaxWeight: 'Bis Gewicht (Gramm)'
+    db_Price: Versandkosten
+    MaxWeightLabel: 'Bis Gewicht'
+    UpTo: 'bis {weight} g'
+  Atwx\Checkout\Model\Withdrawal:
+    SINGULARNAME: Widerruf
+    PLURALNAME: Widerrufe
+    PLURALS:
+      one: 'Ein Widerruf'
+      other: '{count} Widerrufe'
+    db_Name: Name
+    db_Email: E-Mail
+    db_OrderNumber: 'Bestellnummer (Angabe)'
+    db_Items: 'Betroffene Artikel'
+    db_ReceivedAt: 'Eingegangen am'
+    db_ReceiptSent: 'Eingangsbestätigung versandt'
+    db_Processed: Bearbeitet
+    db_InternalNote: 'Interne Notiz'
+    has_one_Order: Bestellung
+    has_one_Member: Kundenkonto
+    ReceivedAtColumn: Eingang
+    ScopeLabel: Umfang
+    Title: 'Widerruf {number} vom {date}'
+    Partial: Teilweise
+    Whole: 'Ganze Bestellung'
+  Atwx\Checkout\Admin\CheckoutAdmin:
+    MENUTITLE: Bestellungen
+    Customers: Kunden
+    FirstName: Vorname
+    Surname: Nachname
+    Email: E-Mail
+    CustomerGroups: Kundengruppen
+    Registered: Registriert
+  Atwx\Checkout\Extension\StockExtension:
+    TrackStock: 'Bestand führen'
+    Stock: Bestand
+    StockDescription: 'Vorrätige Exemplare. Wird bei jeder Bestellung verringert und bei Stornierung wieder erhöht. Bei 0 ist der Titel vergriffen.'
+  Atwx\Checkout\Extension\PurchasableExtension:
+    Price: Preis
+    RegularPrice: 'Alter Preis'
+    RegularPriceDescription: 'Optional. Ist er höher als der Preis, wird er durchgestrichen daneben angezeigt.'
+    IsActive: Bestellbar
+  Atwx\Checkout\Page\CheckoutPage:
+    SINGULARNAME: Kasse
+    PLURALNAME: Kassen
+    CLASS_DESCRIPTION: 'Kasse des Shops (Bestellformular)'
+    TermsPage: 'Seite mit den AGB'
+    WithdrawalPage: 'Seite mit der Widerrufsbelehrung'
+    PrivacyPage: 'Seite mit der Datenschutzerklärung'
+    ThanksContent: 'Text auf der Dankeseite'
+    ThanksTab: Dankeseite
+    DefaultTitle: Kasse
+    DefaultURLSegment: kasse
+  Atwx\Checkout\Page\CartPage:
+    SINGULARNAME: Warenkorb
+    PLURALNAME: Warenkörbe
+    CLASS_DESCRIPTION: 'Warenkorb des Shops'
+    DefaultTitle: Warenkorb
+    DefaultURLSegment: warenkorb
+  Atwx\Checkout\Page\AccountPage:
+    SINGULARNAME: Kundenkonto
+    PLURALNAME: Kundenkonten
+    CLASS_DESCRIPTION: 'Anmeldung und Kundenkonto des Shops'
+    DefaultTitle: Kundenkonto
+    DefaultURLSegment: kundenkonto
+  Atwx\Checkout\Page\WithdrawalFormPage:
+    SINGULARNAME: Widerrufsformular
+    PLURALNAME: Widerrufsformulare
+    CLASS_DESCRIPTION: 'Widerrufsfunktion des Shops („Vertrag widerrufen“)'
+    DefaultTitle: 'Vertrag widerrufen'
+    DefaultURLSegment: vertrag-widerrufen

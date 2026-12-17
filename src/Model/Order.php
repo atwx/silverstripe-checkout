@@ -2,12 +2,12 @@
 
 namespace Atwx\Checkout\Model;
 
-use Atwx\Checkout\Payment\GatewayRegistry;
+use Atwx\Checkout\Admin\CheckoutAdmin;
 use Atwx\Checkout\Service\OrderService;
-use Throwable;
 use SilverStripe\Forms\DropdownField;
 use SilverStripe\Forms\FieldList;
 use SilverStripe\Forms\LiteralField;
+use SilverStripe\Forms\ReadonlyField;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\ORM\DB;
 use SilverStripe\ORM\FieldType\DBDatetime;
@@ -110,15 +110,32 @@ class Order extends DataObject
 
     private static string $default_sort = 'Created DESC';
 
+    // Labels from fieldLabels(), translatable (lang/).
     private static array $summary_fields = [
-        'OrderNumber' => 'Order',
-        'PlacedAt' => 'Date',
-        'CustomerName' => 'Name',
-        'CustomerEmail' => 'E-Mail',
-        'Status' => 'Status',
-        'ProcessingStatusLabel' => 'Processing',
+        'OrderNumber',
+        'PlacedAt',
+        'CustomerName',
+        'CustomerEmail',
+        'StatusLabel',
+        'ProcessingStatusLabel',
         // Formatted for the locale; DBCurrency's Nice() is always "$1,000.00".
-        'TotalFormatted' => 'Total',
+        'TotalFormatted',
+    ];
+
+    /**
+     * Shops without online payment (e.g. only on account): the payment driven
+     * status, the completion date and the payments are left out of the CMS,
+     * staff go by the processing status.
+     */
+    private static bool $hide_payments = false;
+
+    /** Lifecycle states, see getStatuses(). */
+    public const STATUSES = [
+        'cart' => 'Cart',
+        'pending' => 'Pending',
+        'completed' => 'Completed',
+        'cancelled' => 'Cancelled',
+        'refunded' => 'Refunded',
     ];
 
     private static array $searchable_fields = [
@@ -147,10 +164,10 @@ class Order extends DataObject
     private static string $default_processing_status = 'new';
 
     public const DEFAULT_PROCESSING_STATUSES = [
-        'new' => 'Neu',
-        'processing' => 'In Bearbeitung',
-        'shipped' => 'Versandt',
-        'cancelled' => 'Storniert',
+        'new' => 'New',
+        'processing' => 'Processing',
+        'shipped' => 'Shipped',
+        'cancelled' => 'Cancelled',
     ];
 
     /** Processing status before the current write, for onProcessingStatusChange. */
@@ -171,6 +188,66 @@ class Order extends DataObject
         return $result;
     }
 
+    /**
+     * @return array<string, string> lifecycle status => translated label
+     */
+    public static function getStatuses(): array
+    {
+        $result = [];
+        foreach (self::STATUSES as $key => $label) {
+            $result[$key] = _t(self::class . '.Status_' . $key, $label);
+        }
+        return $result;
+    }
+
+    public function getStatusLabel(): string
+    {
+        return static::getStatuses()[$this->Status] ?? (string) $this->Status;
+    }
+
+    public static function paymentsHidden(): bool
+    {
+        return (bool) static::config()->get('hide_payments');
+    }
+
+    public function fieldLabels($includerelations = true)
+    {
+        $labels = parent::fieldLabels($includerelations);
+        $labels['StatusLabel'] = $labels['Status'] ?? _t(self::class . '.db_Status', 'Status');
+        $labels['ProcessingStatusLabel'] = _t(self::class . '.ProcessingStatusLabel', 'Processing');
+        $labels['TotalFormatted'] = _t(self::class . '.TotalFormatted', 'Total');
+        return $labels;
+    }
+
+    public function summaryFields()
+    {
+        $fields = parent::summaryFields();
+        if (static::paymentsHidden()) {
+            unset($fields['StatusLabel']);
+        }
+        return $fields;
+    }
+
+    public function searchableFields()
+    {
+        $fields = parent::searchableFields();
+        $any = _t(self::class . '.Any', 'Any');
+        if (static::paymentsHidden()) {
+            unset($fields['Status']);
+        } elseif (isset($fields['Status'])) {
+            $fields['Status']['field'] = DropdownField::create('Status', $this->fieldLabel('Status'), static::getStatuses())
+                ->setEmptyString($any);
+        }
+        if (isset($fields['ProcessingStatus'])) {
+            $fields['ProcessingStatus']['field'] = DropdownField::create(
+                'ProcessingStatus',
+                $this->fieldLabel('ProcessingStatus'),
+                static::getProcessingStatuses()
+            )->setEmptyString($any);
+        }
+        return $fields;
+    }
+
     public function getProcessingStatusLabel(): string
     {
         $statuses = static::getProcessingStatuses();
@@ -179,25 +256,38 @@ class Order extends DataObject
 
     public function getCMSFields(): FieldList
     {
-        $fields = parent::getCMSFields();
-        // The lifecycle status is driven by payments; staff only change the processing status.
-        $fields->makeFieldReadonly(['Status', 'OrderNumber', 'AccessToken', 'PlacedAt', 'CompletedAt', 'TotalAmount']);
-        $fields->removeByName(['BillingAddressID', 'ShippingAddressID', 'SuccessUrl', 'CancelUrl']);
-        $fields->makeFieldReadonly(['DiscountCode']);
-        // Adjustments are computed; staff see them, but do not edit them.
-        if ($grid = $fields->dataFieldByName('Adjustments')) {
-            $grid->setConfig(\SilverStripe\Forms\GridField\GridFieldConfig_RecordViewer::create());
-        }
-        $fields->addFieldToTab('Root.Main', LiteralField::create(
-            'Addresses',
-            $this->renderWith('Atwx/Checkout/Includes/OrderAddressesCMS')
-        ), 'Status');
-        $fields->replaceField(
-            'ProcessingStatus',
-            DropdownField::create('ProcessingStatus', $this->fieldLabel('ProcessingStatus'), static::getProcessingStatuses())
-                ->setHasEmptyDefault(true)
-        );
-        return $fields;
+        // Before the extensions' updateCMSFields, so projects can change the result.
+        $this->beforeUpdateCMSFields(function (FieldList $fields) {
+            // The lifecycle status is driven by payments; staff only change the processing status.
+            $fields->makeFieldReadonly(['OrderNumber', 'AccessToken', 'PlacedAt', 'CompletedAt', 'TotalAmount']);
+            $fields->removeByName(['BillingAddressID', 'ShippingAddressID', 'SuccessUrl', 'CancelUrl']);
+            $fields->makeFieldReadonly(['DiscountCode']);
+            // Adjustments are computed; staff see them, but do not edit them.
+            if ($grid = $fields->dataFieldByName('Adjustments')) {
+                $grid->setConfig(\SilverStripe\Forms\GridField\GridFieldConfig_RecordViewer::create());
+            }
+            $fields->addFieldToTab('Root.Main', LiteralField::create(
+                'Addresses',
+                $this->renderWith('Atwx/Checkout/Includes/OrderAddressesCMS')
+            ), 'Status');
+            if (static::paymentsHidden()) {
+                $fields->removeByName(['Status', 'CompletedAt', 'Payments']);
+            } else {
+                $fields->replaceField('Status', ReadonlyField::create('StatusLabel', $this->fieldLabel('Status'), $this->getStatusLabel()));
+            }
+            $fields->replaceField(
+                'ProcessingStatus',
+                DropdownField::create('ProcessingStatus', $this->fieldLabel('ProcessingStatus'), static::getProcessingStatuses())
+                    ->setHasEmptyDefault(true)
+            );
+        });
+        return parent::getCMSFields();
+    }
+
+    /** Link to the order in the CMS (Bestellungen), absolute, e.g. for the notification mail. */
+    public function AbsoluteCMSEditLink(): ?string
+    {
+        return CheckoutAdmin::absoluteEditLink($this);
     }
 
     protected function onBeforeWrite()
@@ -278,15 +368,7 @@ class Order extends DataObject
     /** Label of the payment method of the most recent payment, e.g. "Kauf auf Rechnung". */
     public function PaymentMethodLabel(): string
     {
-        $payment = $this->Payments()->sort('Created DESC')->first();
-        if (!$payment || !$payment->GatewayCode) {
-            return '';
-        }
-        try {
-            return GatewayRegistry::get($payment->GatewayCode)->getLabel();
-        } catch (Throwable $e) {
-            return (string) $payment->GatewayCode;
-        }
+        return (string) $this->Payments()->sort('Created DESC')->first()?->getGatewayLabel();
     }
 
     /** Sum of item quantities (not the number of lines). */

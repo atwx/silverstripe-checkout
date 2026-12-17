@@ -37,11 +37,11 @@ class CheckoutPage extends Page
 {
     private static string $table_name = 'Atwx_Checkout_CheckoutPage';
 
-    private static string $singular_name = 'Kasse';
+    private static string $singular_name = 'Checkout';
 
-    private static string $plural_name = 'Kassen';
+    private static string $plural_name = 'Checkouts';
 
-    private static string $class_description = 'Kasse des Shops (Bestellformular)';
+    private static string $class_description = 'Checkout of the shop (order form)';
 
     private static string $cms_icon_class = 'font-icon-p-cart';
 
@@ -72,15 +72,15 @@ class CheckoutPage extends Page
     {
         $this->beforeUpdateCMSFields(function (FieldList $fields) {
             $fields->addFieldsToTab('Root.Main', [
-                TreeDropdownField::create('TermsPageID', _t(self::class . '.TermsPage', 'Seite mit den AGB'), SiteTree::class),
-                TreeDropdownField::create('WithdrawalPageID', _t(self::class . '.WithdrawalPage', 'Seite mit der Widerrufsbelehrung'), SiteTree::class),
-                TreeDropdownField::create('PrivacyPageID', _t(self::class . '.PrivacyPage', 'Seite mit der Datenschutzerklärung'), SiteTree::class),
+                TreeDropdownField::create('TermsPageID', _t(self::class . '.TermsPage', 'Page with the terms and conditions'), SiteTree::class),
+                TreeDropdownField::create('WithdrawalPageID', _t(self::class . '.WithdrawalPage', 'Page with the withdrawal policy'), SiteTree::class),
+                TreeDropdownField::create('PrivacyPageID', _t(self::class . '.PrivacyPage', 'Page with the privacy policy'), SiteTree::class),
             ], 'Content');
             $fields->addFieldToTab(
                 'Root.Thanks',
-                HTMLEditorField::create('ThanksContent', _t(self::class . '.ThanksContent', 'Text auf der Dankeseite'))
+                HTMLEditorField::create('ThanksContent', _t(self::class . '.ThanksContent', 'Text on the thank-you page'))
             );
-            $fields->fieldByName('Root.Thanks')?->setTitle(_t(self::class . '.ThanksTab', 'Dankeseite'));
+            $fields->fieldByName('Root.Thanks')?->setTitle(_t(self::class . '.ThanksTab', 'Thank-you page'));
         });
         return parent::getCMSFields();
     }
@@ -92,8 +92,8 @@ class CheckoutPage extends Page
             return;
         }
         $page = self::create();
-        $page->Title = _t(self::class . '.DefaultTitle', 'Kasse');
-        $page->URLSegment = _t(self::class . '.DefaultURLSegment', 'kasse');
+        $page->Title = _t(self::class . '.DefaultTitle', 'Checkout');
+        $page->URLSegment = _t(self::class . '.DefaultURLSegment', 'checkout');
         $page->write();
         $page->publishSingle();
         DB::alteration_message('Checkout page created', 'created');

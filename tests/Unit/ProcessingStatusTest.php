@@ -23,7 +23,8 @@ class ProcessingStatusTest extends SapphireTest
 
     public function testDefaultListAndProjectOverride(): void
     {
-        $this->assertSame(Order::DEFAULT_PROCESSING_STATUSES, Order::getProcessingStatuses());
+        // Keys from the default list, labels translated (lang/)
+        $this->assertSame(array_keys(Order::DEFAULT_PROCESSING_STATUSES), array_keys(Order::getProcessingStatuses()));
 
         Config::modify()->set(Order::class, 'processing_statuses', ['open' => 'Offen', 'done' => 'Erledigt']);
         $this->assertSame(['open' => 'Offen', 'done' => 'Erledigt'], Order::getProcessingStatuses());
@@ -54,8 +55,22 @@ class ProcessingStatusTest extends SapphireTest
 
     public function testCmsFieldsOfferProcessingStatusAndLockLifecycle(): void
     {
-        $fields = Order::create()->getCMSFields();
+        Order::config()->set('hide_payments', false);
+        $fields = Order::create(['Status' => 'pending'])->getCMSFields();
         $this->assertSame(Order::getProcessingStatuses(), $fields->dataFieldByName('ProcessingStatus')->getSource());
-        $this->assertTrue($fields->dataFieldByName('Status')->isReadonly());
+        $this->assertNull($fields->dataFieldByName('Status'));
+        $this->assertTrue($fields->dataFieldByName('StatusLabel')->isReadonly());
+        $this->assertSame(Order::getStatuses()['pending'], $fields->dataFieldByName('StatusLabel')->getValue());
+    }
+
+    public function testHiddenPaymentsLeaveOutStatusAndPayments(): void
+    {
+        Order::config()->set('hide_payments', true);
+        $fields = Order::create()->getCMSFields();
+        $this->assertNull($fields->dataFieldByName('StatusLabel'));
+        $this->assertNull($fields->dataFieldByName('Payments'));
+        $this->assertNull($fields->dataFieldByName('CompletedAt'));
+        $this->assertArrayNotHasKey('StatusLabel', Order::singleton()->summaryFields());
+        $this->assertArrayNotHasKey('Status', Order::singleton()->searchableFields());
     }
 }

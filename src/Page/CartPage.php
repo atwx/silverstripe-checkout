@@ -25,11 +25,11 @@ class CartPage extends Page
 {
     private static string $table_name = 'Atwx_Checkout_CartPage';
 
-    private static string $singular_name = 'Warenkorb';
+    private static string $singular_name = 'Cart';
 
-    private static string $plural_name = 'Warenkörbe';
+    private static string $plural_name = 'Carts';
 
-    private static string $class_description = 'Warenkorb des Shops';
+    private static string $class_description = 'Cart of the shop';
 
     private static string $cms_icon_class = 'font-icon-p-cart';
 
@@ -52,8 +52,8 @@ class CartPage extends Page
             return;
         }
         $page = self::create();
-        $page->Title = _t(self::class . '.DefaultTitle', 'Warenkorb');
-        $page->URLSegment = _t(self::class . '.DefaultURLSegment', 'warenkorb');
+        $page->Title = _t(self::class . '.DefaultTitle', 'Cart');
+        $page->URLSegment = _t(self::class . '.DefaultURLSegment', 'cart');
         $page->write();
         $page->publishSingle();
         DB::alteration_message('Cart page created', 'created');

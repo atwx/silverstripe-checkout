@@ -2,6 +2,7 @@
 
 namespace Atwx\Checkout\Model;
 
+use Atwx\Checkout\Admin\CheckoutAdmin;
 use SilverStripe\Forms\FieldList;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\Security\Member;
@@ -30,9 +31,9 @@ class Withdrawal extends DataObject
 {
     private static string $table_name = 'Atwx_Checkout_Withdrawal';
 
-    private static string $singular_name = 'Widerruf';
+    private static string $singular_name = 'Withdrawal';
 
-    private static string $plural_name = 'Widerrufe';
+    private static string $plural_name = 'Withdrawals';
 
     private static array $db = [
         'Name' => 'Varchar(255)',
@@ -53,13 +54,14 @@ class Withdrawal extends DataObject
 
     private static string $default_sort = 'ReceivedAt DESC';
 
+    // Labels from fieldLabels(), translatable (lang/).
     private static array $summary_fields = [
-        'ReceivedAt.Nice' => 'Eingang',
-        'OrderNumber' => 'Bestellung',
-        'Name' => 'Name',
-        'Email' => 'E-Mail',
-        'ScopeLabel' => 'Umfang',
-        'Processed.Nice' => 'Bearbeitet',
+        'ReceivedAt.Nice',
+        'OrderNumber',
+        'Name',
+        'Email',
+        'ScopeLabel',
+        'Processed.Nice',
     ];
 
     private static array $searchable_fields = [
@@ -69,22 +71,18 @@ class Withdrawal extends DataObject
         'Processed',
     ];
 
-    private static array $field_labels = [
-        'Name' => 'Name',
-        'Email' => 'E-Mail',
-        'OrderNumber' => 'Bestellnummer (Angabe)',
-        'Items' => 'Betroffene Artikel',
-        'ReceivedAt' => 'Eingegangen am',
-        'ReceiptSent' => 'Eingangsbestätigung versandt',
-        'Processed' => 'Bearbeitet',
-        'InternalNote' => 'Interne Notiz',
-        'Order' => 'Bestellung',
-        'Member' => 'Kundenkonto',
-    ];
+    public function fieldLabels($includerelations = true)
+    {
+        $labels = parent::fieldLabels($includerelations);
+        $labels['ReceivedAt.Nice'] = _t(self::class . '.ReceivedAtColumn', 'Received');
+        $labels['ScopeLabel'] = _t(self::class . '.ScopeLabel', 'Scope');
+        $labels['Processed.Nice'] = $labels['Processed'];
+        return $labels;
+    }
 
     public function getTitle(): string
     {
-        return _t(self::class . '.Title', 'Widerruf {number} vom {date}', [
+        return _t(self::class . '.Title', 'Withdrawal {number} of {date}', [
             'number' => $this->OrderNumber,
             'date' => $this->dbObject('ReceivedAt')->Format('dd.MM.yyyy HH:mm'),
         ]);
@@ -93,8 +91,14 @@ class Withdrawal extends DataObject
     public function ScopeLabel(): string
     {
         return trim((string) $this->Items) !== ''
-            ? _t(self::class . '.Partial', 'Teilweise')
-            : _t(self::class . '.Whole', 'Ganze Bestellung');
+            ? _t(self::class . '.Partial', 'Partial')
+            : _t(self::class . '.Whole', 'Whole order');
+    }
+
+    /** Link to the withdrawal in the CMS (Bestellungen › Widerrufe), absolute, for the notification mail. */
+    public function AbsoluteCMSEditLink(): ?string
+    {
+        return CheckoutAdmin::absoluteEditLink($this);
     }
 
     public function getCMSFields(): FieldList

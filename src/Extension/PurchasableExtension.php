@@ -67,14 +67,14 @@ class PurchasableExtension extends Extension
 
     public function updateCMSFields(\SilverStripe\Forms\FieldList $fields): void
     {
-        $fields->dataFieldByName('Price')?->setTitle(_t(self::class . '.Price', 'Preis'));
+        $fields->dataFieldByName('Price')?->setTitle(_t(self::class . '.Price', 'Price'));
         $fields->dataFieldByName('RegularPrice')
-            ?->setTitle(_t(self::class . '.RegularPrice', 'Alter Preis'))
+            ?->setTitle(_t(self::class . '.RegularPrice', 'Former price'))
             ->setDescription(_t(
                 self::class . '.RegularPriceDescription',
-                'Optional. Ist er höher als der Preis, wird er durchgestrichen daneben angezeigt.'
+                'Optional. If it is higher than the price, it is shown crossed out next to it.'
             ));
-        $fields->dataFieldByName('IsActive')?->setTitle(_t(self::class . '.IsActive', 'Bestellbar'));
+        $fields->dataFieldByName('IsActive')?->setTitle(_t(self::class . '.IsActive', 'Can be ordered'));
     }
 
     /**

@@ -3,6 +3,8 @@
 namespace Atwx\Checkout\Model;
 
 use Atwx\Checkout\Service\OrderService;
+use SilverStripe\Forms\FieldList;
+use SilverStripe\Forms\ReadonlyField;
 use SilverStripe\ORM\DataObject;
 
 /**
@@ -43,9 +45,35 @@ class OrderAdjustment extends DataObject
     private static string $default_sort = 'Sort ASC, ID ASC';
 
     private static array $summary_fields = [
-        'Title' => 'Title',
-        'AmountFormatted' => 'Amount',
+        'Title',
+        'AmountFormatted',
     ];
+
+    public function fieldLabels($includerelations = true)
+    {
+        $labels = parent::fieldLabels($includerelations);
+        $labels['AmountFormatted'] = $labels['Amount'];
+        $labels['TypeLabel'] = $labels['Type'];
+        return $labels;
+    }
+
+    public function getTypeLabel(): string
+    {
+        $type = (string) $this->Type;
+        return match ($type) {
+            self::TYPE_SHIPPING => _t(self::class . '.Type_shipping', 'Shipping'),
+            self::TYPE_DISCOUNT => _t(self::class . '.Type_discount', 'Discount'),
+            default => $type,
+        };
+    }
+
+    public function getCMSFields(): FieldList
+    {
+        $this->beforeUpdateCMSFields(function (FieldList $fields) {
+            $fields->replaceField('Type', ReadonlyField::create('TypeLabel', $this->fieldLabel('Type'), $this->getTypeLabel()));
+        });
+        return parent::getCMSFields();
+    }
 
     public function AmountFormatted(): string
     {
