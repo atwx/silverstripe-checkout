@@ -131,7 +131,11 @@ class CartController extends Controller
             return $this->respond($request, 400, _t(self::class . '.NoCart', 'Ihr Warenkorb ist leer.'));
         }
         try {
-            $notice = CartService::singleton()->applyDiscountCode($cart, (string) $request->postVar('Code'));
+            $notice = CartService::singleton()->applyDiscountCode(
+                $cart,
+                (string) $request->postVar('Code'),
+                (array) $request->postVars()
+            );
         } catch (InvalidArgumentException $e) {
             return $this->respond($request, 400, $e->getMessage());
         }

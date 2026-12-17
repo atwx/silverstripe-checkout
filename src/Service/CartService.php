@@ -15,6 +15,7 @@ use SilverStripe\Control\Controller;
 use SilverStripe\Control\Cookie;
 use SilverStripe\Control\Session;
 use SilverStripe\Core\Config\Configurable;
+use SilverStripe\Core\Extensible;
 use SilverStripe\Core\Injector\Injectable;
 use SilverStripe\Core\Injector\Injector;
 use SilverStripe\ORM\DataObject;
@@ -42,11 +43,16 @@ use SilverStripe\Security\Security;
  *
  * Hooks (on the cart Order): onCartCreated, onCartChanged, updateCartTotal(&$total)
  * Hooks (on the purchasable): updateCanAddToCart(&$can, $quantity, $cart)
+ * Hooks (on this service, as an Extension of CartService):
+ *   updateApplyDiscountCode(&$handled, &$notice, $cart, $code, $data): set
+ *   $handled to take over a code, e.g. one marked by a field of the discount form
+ *   ($data: the posted form); throw InvalidArgumentException to refuse it.
  */
 class CartService
 {
     use Injectable;
     use Configurable;
+    use Extensible;
 
     private static string $session_key = 'Atwx\Checkout.CartID';
 
@@ -250,8 +256,19 @@ class CartService
      *
      * @throws InvalidArgumentException for an unknown, expired or restricted code
      */
-    public function applyDiscountCode(Order $cart, string $code): ?string
+    /**
+     * @param array $data the posted discount form (CartController::discount()), for extensions
+     * @return string|null a notice, e.g. that a better discount already applies
+     * @throws InvalidArgumentException for a code that is not valid
+     */
+    public function applyDiscountCode(Order $cart, string $code, array $data = []): ?string
     {
+        $handled = false;
+        $notice = null;
+        $this->extend('updateApplyDiscountCode', $handled, $notice, $cart, $code, $data);
+        if ($handled) {
+            return $notice;
+        }
         $code = trim($code);
         $discount = Discount::findByCode($code);
         $member = $cart->MemberID ? $cart->Member() : null;

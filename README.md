@@ -154,6 +154,9 @@ public function updateCheckoutLink(?string &$link): void { $link = '/kasse'; }
 | `POST checkout/cart/add` | `PurchasableClass`, `PurchasableID`, `Quantity` |
 | `POST checkout/cart/update` | `ItemID`, `Quantity` (0 removes) |
 | `POST checkout/cart/remove` | `ItemID` |
+| `POST checkout/cart/discount` | `Code`, plus any field an extension reads (see Discounts) |
+| `POST checkout/cart/removediscount` | |
+| `POST checkout/cart/country` | `Country`; only with shipping regions (404 otherwise) |
 
 POSTs need the `SecurityID` token and answer JSON to script requests (`Accept: application/json`),
 otherwise they redirect back (`BackURL` or referer, on-site only).
@@ -171,7 +174,8 @@ Atwx\Checkout\Task\PruneCartsTask:   # sake tasks:checkout-prune-carts, run dail
 ```
 
 Template globals: `$CheckoutCartPageLink`, `$CheckoutLink`, `$CheckoutCartEndpoint`,
-`$CheckoutMaxQuantity`. Hooks: `updateCanAddToCart(&$can, $quantity, $cart)` on the purchasable (e.g. stock),
+`$CheckoutMaxQuantity`, `$CheckoutShippingNotice` (shipping pause, see Shop settings),
+`$CheckoutShippingCostsLink` (the `ShippingCostsPage`, if there is one). Hooks: `updateCanAddToCart(&$can, $quantity, $cart)` on the purchasable (e.g. stock),
 `onCartCreated`, `onCartChanged`, `updateCartTotal(&$total)` and `onOrderPlaced` on the order.
 
 ## Checkout
@@ -318,6 +322,29 @@ Atwx\Checkout\Service\OrderMailer:
   send_customer_confirmation: true
 ```
 
+With the settings tab (see Shop settings) the addresses entered there win over this config.
+The notification to the shop links to the order in the CMS, the withdrawal notification to the
+withdrawal (`AbsoluteCMSEditLink()`).
+
+### Shop settings
+
+An opt-in tab "Einstellungen" in Bestellungen lets staff edit what would otherwise be config, in
+one `CheckoutSettings` record (`CheckoutSettings::current()`):
+
+```yaml
+Atwx\Checkout\Admin\CheckoutAdmin:
+  show_settings: true
+```
+
+- **Shop email** (several, separated by commas) and sender for the order mails;
+- **packaging weight** in grams, added once to every shipment with weight;
+- **shipping pause** (from, resumes on, message with `{date}`): shown as
+  `$CheckoutShippingNotice` (include `Atwx/Checkout/Includes/ShippingNotice`) and on the order
+  confirmation, from the start date until the day before shipping resumes.
+
+Projects add fields with an extension on `CheckoutSettings` (`updateSettingsFields(FieldList
+$fields)`, plus `$db`); `updateCurrentSettings(&$settings)` can pick another record, e.g. per subsite.
+
 ## Shipping and discounts
 
 The cart total is the items plus **adjustment lines** (`OrderAdjustment`: shipping, discounts),
@@ -346,7 +373,37 @@ Atwx\Checkout\Adjustment\WeightShippingCalculator:
   free_shipping_from: 0                # goods value after discounts; 0 = never free
 ```
 
-or `updatePurchasableWeight(int &$weight)` on the purchasable.
+or `updatePurchasableWeight(int &$weight)` on the purchasable. The packaging weight from the
+shop settings is added once.
+
+**Shipping regions by delivery country** (opt-in). The weight steps then belong to regions
+(Bestellungen › Versandkosten lists the regions, each with its countries and steps); one region
+can be marked "all other countries". Without such a region the other countries are not
+delivered to.
+
+```yaml
+Atwx\Checkout\Model\ShippingZone:
+  enabled: true
+Atwx\Checkout\Model\Address:
+  default_country: DE
+  allowed_countries: [DE, AT, CH, FR]   # or every country: ShippingZone::allCountryCodes() in _config.php
+```
+
+- The cart starts in `Address.default_country`; it shows the goods and notes "zzgl. Versandkosten,
+  im Checkout nach Lieferland berechnet" (`Order::ShowsShippingEstimate()`), with a notice when
+  the country is not delivered to.
+- At the checkout the country of the delivery address (the shipping address if separate) sets the
+  cart's country right away (`client/dist/delivery-country.js`, `POST checkout/cart/country`), so
+  the totals next to the form follow it.
+- Placing the order sets the country again and refuses it when the country is not delivered to,
+  or when the total changed with it (`CheckoutService::applyDeliveryCountry()`), so nobody is
+  charged a total they have not seen.
+- `Order.DeliveryCountry` shows in the CMS; the shipping line reads "Versandkosten (Österreich)".
+
+**Shipping costs page.** With silverstripe/cms the page type `ShippingCostsPage` lists the
+steps (per region) from the CMS, so the page is always current; it is not created on dev/build.
+The cart links to it (`$CheckoutShippingCostsLink`, `updateShippingCostsLink(&$link)` on
+`CheckoutLinks`).
 
 **Discounts** (Bestellungen › Rabatte) are percentages of the goods, optionally limited by
 "valid from/until":
@@ -359,6 +416,27 @@ or `updatePurchasableWeight(int &$weight)` on the purchasable.
 Of several applicable discounts only the highest applies; if an entered code is not better, the
 customer is told so. The code field only shows while active codes exist (`$CheckoutDiscountCodes`).
 Endpoints: `POST checkout/cart/discount` (`Code`), `POST checkout/cart/removediscount`.
+
+Other kinds of codes go through an extension of `CartService`, which gets the posted form, e.g.
+a checkbox the project added to `Includes/DiscountCodeForm`:
+
+```php
+class CourseCodeExtension extends SilverStripe\Core\Extension
+{
+    protected function updateApplyDiscountCode(bool &$handled, ?string &$notice, Order $cart, string $code, array $data): void
+    {
+        if (empty($data['CourseDiscount'])) {
+            return;                       // checked as a discount code
+        }
+        $cart->DiscountCode = 'Kurs: ' . trim($code);
+        $cart->write();
+        $this->getOwner()->recalculate($cart);
+        $handled = true;                  // throw InvalidArgumentException to refuse it
+    }
+}
+```
+
+with a calculator in `adjustment_calculators` that turns the stored code into a discount line.
 
 ## Stock
 
@@ -440,6 +518,20 @@ Since 19 June 2026 online shops must offer consumers an electronic withdrawal fu
 - **CMS:** Bestellungen › Widerrufe, and on the order. The declaration stays as sent; staff
   mark it as processed. It is matched to an order when the number and email (or the signed-in
   member) fit, but never refused: whether it is valid is for the staff to decide.
+
+**Cancelling single items** (opt-in, needs `symbiote/silverstripe-gridfieldextensions`): below
+the withdrawal the staff enter how many copies of each item are cancelled
+(`OrderItem.CancelledQuantity`, also a column of the order's items). Total and invoice stay as
+they are. The cancelled copies go back into stock once the withdrawal is ticked "Bearbeitet";
+`StockService` books only the difference and leaves them out when the whole order is cancelled
+or booked out again. Until the withdrawal is saved with its items the quantities are prefilled
+with the ordered ones; when every item is cancelled although the customer named single items,
+the form warns and asks before saving.
+
+```yaml
+Atwx\Checkout\Model\Withdrawal:
+  item_cancellation: true
+```
 
 `WithdrawalService::declare($data, $member)` does the same programmatically and fires
 `onAfterWithdrawal($withdrawal)`. Not to be confused with the withdrawal *policy* page
@@ -574,7 +666,21 @@ SilverStripe\ORM\FieldType\DBCurrency:
 
 `Atwx\Checkout\Admin\CheckoutAdmin` adds a "Bestellungen" section with orders, payments,
 shipping rates, discounts, withdrawals and the shop customers (with their further groups, e.g. a
-discount group; accounts created there join the customer group).
+discount group; accounts created there join the customer group). With `show_settings` it adds
+the settings tab, with shipping regions the shipping costs per region.
+
+Shops paid on account only, with nothing to look at in the payments, hide them: the order then
+goes by its processing status alone, without status, completion date and payments.
+
+```yaml
+Atwx\Checkout\Model\Order:
+  hide_payments: true
+```
+
+The CMS is in English and German (`lang/`), following the CMS user's language; the front end
+texts are German, translatable the same way. Price fields in CMS forms use Silverstripe's
+currency symbol, `$` by default (see Formatting). The CMS fields of the models are built before
+their extensions run (`beforeUpdateCMSFields`), so projects can still change them.
 
 ## Running the tests
 
@@ -591,8 +697,12 @@ Notes:
 - Tests need a database user allowed to create `ss_tmpdb_*` databases. On DDEV the default `db`
   user lacks this; grant it once:
   `ddev mysql -uroot -proot -e "GRANT ALL PRIVILEGES ON \`ss\_tmpdb%\`.* TO 'db'@'%'; FLUSH PRIVILEGES;"`
-- If you have just run `dev/build`, clear the cache first so the test class manifest is rebuilt:
-  `rm -rf /tmp/silverstripe-cache-*` (or the path printed by your install).
+- If you have just run `dev/build` (with `flush`), rebuild the manifest with the test classes:
+  run the suite with `SS_PHPUNIT_FLUSH=1`. Otherwise test-only classes are missing (e.g. a test
+  purchasable cannot be stored on an order line, so carts have no weight and no shipping).
+- The suite runs with the project's config. Tests of an opt-in feature switch it on themselves,
+  and tests that rely on the module default switch it off, so a project's opt-ins do not break
+  them.
 
 ## Implemented vs. planned
 
@@ -602,8 +712,9 @@ interface + registry, Mollie + Mock gateways, `OrderService` (direct orders, pla
 return URLs, order/payment hooks, cart (order in status `cart`, session + member carts, merge on
 login), cart endpoints, `CartPage`, cart drawer / cart link / add-to-cart templates with script and
 styles, checkout (`CheckoutController` / `CheckoutPage`, addresses, terms, retry), invoice
-gateway, order mails, shipping by weight, discount codes and customer group discounts,
-stock, former prices, customer accounts (`AccountController` / `AccountPage`), configurable
+gateway, order mails, shipping by weight, shipping regions by delivery country and a shipping
+costs page, shop settings with a shipping pause, discount codes and customer group discounts
+(plus a hook for other codes), stock, cancelling single items on a withdrawal, former prices, customer accounts (`AccountController` / `AccountPage`), configurable
 processing status, cart pruning task, `CheckoutAdmin`,
 PHPUnit suite.
 
